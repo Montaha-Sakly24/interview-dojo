@@ -66,19 +66,24 @@ ollama pull qwen2.5:7b
 Then:
 
 ```bash
-# 1. Start PostgreSQL
+# 1. Start PostgreSQL (exposed on host port 5433)
 docker compose up -d db
 
-# 2. Run the backend
+# 2. Install, migrate and run the backend
 cd backend
 cp .env.example .env
 uv sync
+uv run alembic upgrade head
 uv run uvicorn dojo.main:app --reload
 ```
 
+> Already have PostgreSQL installed locally? Create a `dojo` role and database
+> (`CREATE ROLE dojo LOGIN PASSWORD 'dojo' CREATEDB; CREATE DATABASE dojo OWNER dojo;`)
+> and set `DATABASE_URL` in `.env` to port `5432`.
+
 The API docs are at http://localhost:8000/docs.
 
-Run the tests and the linter:
+Run the tests and the linter (tests use a separate `dojo_test` database, created automatically):
 
 ```bash
 cd backend
@@ -89,7 +94,7 @@ uv run ruff check .
 ## Roadmap
 
 - [x] **Phase 0:** project setup (FastAPI skeleton, config, Docker, tooling)
-- [ ] **Phase 1:** database and CRUD (SQLAlchemy, Alembic, core models)
+- [x] **Phase 1:** database and CRUD (SQLAlchemy, Alembic migrations, users module)
 - [ ] **Phase 2:** authentication (register, login, JWT, protected routes)
 - [ ] **Phase 3:** CV and job offer processing (upload, text extraction, LLM analysis)
 - [ ] **Phase 4:** AI interview engine (LangGraph: Interviewer, Evaluator and Coach agents)

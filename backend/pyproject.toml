@@ -5,8 +5,13 @@ description = "Interview Dojo backend - AI-powered multi-agent interview simulat
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "alembic>=1.20.1",
+    "argon2-cffi>=25.1.0",
     "fastapi>=0.168.4",
+    "psycopg[binary]>=3.3.10",
     "pydantic-settings>=2.16.4",
+    "pydantic[email]>=2.14.4",
+    "sqlalchemy>=2.0",
     "uvicorn[standard]>=0.58.0",
 ]
 

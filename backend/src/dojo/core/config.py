@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:3000"]
 
     # Database
-    database_url: str = "postgresql+psycopg://dojo:dojo@localhost:5432/dojo"
+    database_url: str = "postgresql+psycopg://dojo:dojo@localhost:5433/dojo"
 
     # LLM (local Ollama)
     ollama_base_url: str = "http://localhost:11434"
