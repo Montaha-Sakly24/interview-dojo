@@ -1,0 +1,95 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+
+import { ProgressChart } from "@/components/progress-chart";
+import { ButtonLink, Card, Empty, ErrorBox, PageHeader, Spinner, StatusBadge } from "@/components/ui";
+import { api } from "@/lib/api";
+import { formatDate } from "@/lib/format";
+import type { InterviewSummary, Page, Progress } from "@/lib/types";
+
+export default function DashboardPage() {
+  const [interviews, setInterviews] = useState<InterviewSummary[] | null>(null);
+  const [progress, setProgress] = useState<Progress | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    Promise.all([api<Page<InterviewSummary>>("/interviews?limit=50"), api<Progress>("/reports/progress")])
+      .then(([page, prog]) => {
+        setInterviews(page.items);
+        setProgress(prog);
+      })
+      .catch((e) => setError(e.message));
+  }, []);
+
+  return (
+    <>
+      <PageHeader
+        title="Dashboard"
+        subtitle="Your interviews and how your scores evolve."
+        action={<ButtonLink href="/interviews/new">Start an interview</ButtonLink>}
+      />
+      <ErrorBox error={error} />
+      {!interviews || !progress ? (
+        !error && <Spinner className="size-6 text-slate-400" />
+      ) : (
+        <div className="space-y-6">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Stat label="Average score" value={progress.average} />
+            <Stat label="Best score" value={progress.best} />
+            <Stat label="Trend (last vs first)" value={progress.trend} signed />
+          </div>
+
+          <Card>
+            <h2 className="mb-4 font-semibold">Progress</h2>
+            {progress.points.length ? (
+              <ProgressChart progress={progress} />
+            ) : (
+              <Empty>Finish an interview and generate its report to see your progress here.</Empty>
+            )}
+          </Card>
+
+          <Card>
+            <h2 className="mb-4 font-semibold">Interviews</h2>
+            {interviews.length ? (
+              <ul className="divide-y divide-slate-100">
+                {interviews.map((iv) => (
+                  <li key={iv.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <div className="min-w-0">
+                      <Link href={`/interviews/${iv.id}`} className="font-medium text-slate-900 hover:text-indigo-700">
+                        {iv.topics.slice(0, 2).join(" · ") || "Interview"}
+                        {iv.topics.length > 2 && ` +${iv.topics.length - 2}`}
+                      </Link>
+                      <p className="text-xs text-slate-500">{formatDate(iv.created_at)}</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <StatusBadge status={iv.status} />
+                      {iv.status === "completed" && (
+                        <Link href={`/interviews/${iv.id}/report`} className="text-sm text-indigo-600 hover:underline">
+                          Report
+                        </Link>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <Empty>No interviews yet. Upload your CV, add a job offer, and start one.</Empty>
+            )}
+          </Card>
+        </div>
+      )}
+    </>
+  );
+}
+
+function Stat({ label, value, signed }: { label: string; value: number | null; signed?: boolean }) {
+  const text = value === null ? "–" : `${signed && value > 0 ? "+" : ""}${value.toFixed(2)}`;
+  return (
+    <Card className="!p-4">
+      <p className="text-xs text-slate-500">{label}</p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums text-slate-900">{text}</p>
+    </Card>
+  );
+}
