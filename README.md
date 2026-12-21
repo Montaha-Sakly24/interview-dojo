@@ -16,6 +16,8 @@ Interview Dojo uses a **multi-agent architecture** orchestrated with LangGraph:
 
 The LLM runs **locally with [Ollama](https://ollama.com)**, so no API key is needed and no data leaves the machine.
 
+See **[docs/architecture.md](docs/architecture.md)** for the agent graph, the pause/resume mechanism and the design decisions.
+
 ## Tech stack
 
 | Part | Technology |
@@ -97,7 +99,7 @@ uv run ruff check .
 - [x] **Phase 1:** database and CRUD (SQLAlchemy, Alembic migrations, users module)
 - [x] **Phase 2:** authentication (register, login, JWT access and refresh tokens, protected routes)
 - [x] **Phase 3:** CV and job offer processing (PDF/DOCX/TXT upload, text extraction, structured LLM analysis)
-- [ ] **Phase 4:** AI interview engine (LangGraph: Interviewer, Evaluator and Coach agents)
+- [x] **Phase 4:** AI interview engine (LangGraph: Interviewer, Evaluator and Coach agents, interrupt/resume, adaptive follow-ups)
 - [ ] **Phase 5:** interview reports
 - [ ] **Phase 6:** frontend (Next.js)
 - [ ] **Phase 7:** quality and CI (tests, GitHub Actions, documentation)
