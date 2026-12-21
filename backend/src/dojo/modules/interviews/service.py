@@ -1,0 +1,132 @@
+"""Runs interviews: connects the HTTP API, the database and the LangGraph engine."""
+
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from dojo.ai.interview.engine import EngineStep, InterviewEngine
+from dojo.core.exceptions import ConflictError, InvalidInputError, NotFoundError
+from dojo.modules.documents.service import DocumentService
+from dojo.modules.interviews.models import Interview, InterviewStatus, InterviewTurn
+from dojo.modules.interviews.repository import InterviewRepository
+from dojo.modules.interviews.schemas import AnswerSubmit, InterviewCreate
+from dojo.modules.job_offers.service import JobOfferService
+
+
+class InterviewService:
+    def __init__(self, db: Session, engine: InterviewEngine) -> None:
+        self.db = db
+        self.engine = engine
+        self.repo = InterviewRepository(db)
+        self.documents = DocumentService(db)
+        self.job_offers = JobOfferService(db)
+
+    def start(self, user_id: uuid.UUID, data: InterviewCreate) -> Interview:
+        candidate = self._candidate_profile(user_id, data.document_id)
+        job = self._job_requirements(user_id, data.job_offer_id)
+
+        interview = Interview(
+            user_id=user_id,
+            document_id=data.document_id,
+            job_offer_id=data.job_offer_id,
+            max_topics=data.max_topics,
+        )
+        self.repo.add(interview)  # flush: we need the id as the graph thread id
+
+        try:
+            step = self.engine.start(
+                str(interview.id), job=job, candidate=candidate, max_topics=data.max_topics
+            )
+        except Exception:
+            self.db.rollback()  # the LLM failed: don't keep a half-created interview
+            raise
+        interview.topics = step.topics
+        self._apply(interview, step)
+        self.db.commit()
+        return interview
+
+    def answer(self, user_id: uuid.UUID, interview_id: uuid.UUID, data: AnswerSubmit) -> Interview:
+        interview = self._get(user_id, interview_id, lock=True)
+        if interview.status != InterviewStatus.IN_PROGRESS:
+            raise ConflictError(f"This interview is {interview.status}.")
+
+        current = interview.turns[-1] if interview.turns else None
+        if current is None or current.answer is not None or current.position != data.position:
+            raise ConflictError("This question was already answered. Reload the interview.")
+
+        try:
+            step = self.engine.answer(str(interview.id), data.answer)
+        except Exception:
+            self.db.rollback()  # release the row lock; the candidate can retry
+            raise
+        self._apply(interview, step)
+        self.db.commit()
+        return interview
+
+    def cancel(self, user_id: uuid.UUID, interview_id: uuid.UUID) -> Interview:
+        interview = self._get(user_id, interview_id, lock=True)
+        if interview.status != InterviewStatus.IN_PROGRESS:
+            raise ConflictError(f"This interview is {interview.status}.")
+        interview.status = InterviewStatus.CANCELLED
+        self.db.commit()
+        return interview
+
+    def get(self, user_id: uuid.UUID, interview_id: uuid.UUID) -> Interview:
+        return self._get(user_id, interview_id)
+
+    def list(self, user_id: uuid.UUID, offset: int, limit: int) -> tuple[list[Interview], int]:
+        return self.repo.list_for_user(user_id, offset, limit)
+
+    # --- helpers -----------------------------------------------------------
+
+    def _get(self, user_id: uuid.UUID, interview_id: uuid.UUID, *, lock: bool = False) -> Interview:
+        interview = self.repo.get_for_user(user_id, interview_id, lock=lock)
+        if interview is None:
+            raise NotFoundError("Interview not found.")
+        return interview
+
+    def _candidate_profile(
+        self, user_id: uuid.UUID, document_id: uuid.UUID | None
+    ) -> dict[str, Any] | None:
+        if document_id is None:
+            return None
+        document = self.documents.get(user_id, document_id)
+        if document.profile is None:
+            raise InvalidInputError("Analyze the CV first (POST /documents/{id}/analyze).")
+        return document.profile
+
+    def _job_requirements(
+        self, user_id: uuid.UUID, job_offer_id: uuid.UUID | None
+    ) -> dict[str, Any] | None:
+        if job_offer_id is None:
+            return None
+        offer = self.job_offers.get(user_id, job_offer_id)
+        if offer.requirements is None:
+            raise InvalidInputError("Analyze the job offer first (POST /job-offers/{id}/analyze).")
+        return {"title": offer.title, "company": offer.company, **offer.requirements}
+
+    def _apply(self, interview: Interview, step: EngineStep) -> None:
+        """Copy the graph's turns into our tables (the API's source of truth)."""
+        existing = {turn.position: turn for turn in interview.turns}
+        now = datetime.now(UTC)
+        for position, data in enumerate(step.turns, start=1):
+            turn = existing.get(position)
+            if turn is None:
+                turn = InterviewTurn(
+                    position=position,
+                    topic=data["topic"][:300],
+                    question=data["question"],
+                    is_follow_up=data["is_follow_up"],
+                )
+                interview.turns.append(turn)
+            if data.get("answer") is not None and turn.answer is None:
+                turn.answer = data["answer"]
+                turn.answered_at = now
+            turn.evaluation = data.get("evaluation")
+            turn.feedback = data.get("feedback")
+
+        if step.done:
+            interview.status = InterviewStatus.COMPLETED
+            interview.completed_at = now

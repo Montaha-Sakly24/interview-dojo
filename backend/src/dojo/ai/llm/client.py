@@ -21,4 +21,5 @@ def get_chat_model(temperature: float = 0.0) -> BaseChatModel:
         base_url=settings.ollama_base_url,
         temperature=temperature,
         num_ctx=8192,
+        num_predict=1024,  # cap output length: a runaway generation must not hang a request
     )

@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "qwen2.5:7b"
 
+    # Create LangGraph's checkpoint tables at startup (disabled in unit tests).
+    setup_checkpointer_on_startup: bool = True
+
     @model_validator(mode="after")
     def _require_real_secret_in_production(self) -> "Settings":
         if self.environment == "production" and self.jwt_secret_key == DEV_JWT_SECRET:

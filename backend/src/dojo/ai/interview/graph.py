@@ -1,0 +1,154 @@
+"""The interview workflow as a LangGraph state machine.
+
+    START → plan → ask → wait_for_answer → evaluate → coach → decide_next
+                    ↑                                              │
+                    └──────────── (follow-up or next topic) ───────┘
+                                                                   └→ END when all topics are done
+
+- plan, ask: Interviewer agent      - evaluate: Evaluator agent
+- coach: Coach agent                - decide_next: plain code (adaptive routing)
+- wait_for_answer pauses the graph with `interrupt()`. The checkpointer saves
+  the state, the HTTP request returns, and the next request resumes the graph
+  with the candidate's answer (`Command(resume=answer)`).
+"""
+
+from typing import Any
+
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
+from langgraph.types import interrupt
+
+from dojo.ai.interview.agents import InterviewAgents, InterviewContext
+from dojo.ai.interview.schemas import Evaluation
+from dojo.ai.interview.state import InterviewState, Turn
+
+# Used if the model returns no usable plan.
+FALLBACK_TOPICS = [
+    "Introduce yourself and your most relevant experience",
+    "A technical project you are proud of",
+    "How you approach debugging a hard problem",
+    "Working in a team and handling disagreement",
+    "Why this role interests you",
+]
+
+MAX_TOPIC_CHARS = 80
+
+# A follow-up is asked when the Evaluator flags the answer AND it scored below this.
+FOLLOW_UP_THRESHOLD = 3.5
+
+
+def clean_topic(raw: str) -> str:
+    """Small models sometimes return a whole paragraph as a "topic".
+
+    Keep the title before the first ':' or '?', capped at MAX_TOPIC_CHARS on a word boundary.
+    """
+    topic = " ".join(raw.split())
+    for separator in (":", "?"):
+        head = topic.split(separator, 1)[0].strip()
+        if len(head) >= 3:
+            topic = head
+    if len(topic) > MAX_TOPIC_CHARS:
+        topic = topic[:MAX_TOPIC_CHARS].rsplit(" ", 1)[0]
+    return topic
+
+
+def clean_topics(raw_topics: list[str], count: int) -> list[str]:
+    """Exactly `count` distinct, short topics: the model's first, then fallbacks."""
+    topics: list[str] = []
+    for raw in [*raw_topics, *FALLBACK_TOPICS]:
+        topic = clean_topic(raw)
+        if topic and topic.lower() not in {t.lower() for t in topics}:
+            topics.append(topic)
+        if len(topics) == count:
+            break
+    return topics
+
+
+def build_interview_graph(
+    agents: InterviewAgents, checkpointer: BaseCheckpointSaver
+) -> CompiledStateGraph:
+    def context(state: InterviewState) -> InterviewContext:
+        return InterviewContext(job=state.get("job"), candidate=state.get("candidate"))
+
+    def plan(state: InterviewState) -> dict[str, Any]:
+        count = state["max_topics"]
+        topics = clean_topics(agents.plan(context(state), count).topics, count)
+        return {"topics": topics, "topic_index": 0, "follow_up_pending": False, "turns": []}
+
+    def ask(state: InterviewState) -> dict[str, Any]:
+        turns = state["turns"]
+        follow_up = state["follow_up_pending"]
+        topic = state["topics"][state["topic_index"]]
+        question = agents.ask(
+            context(state), topic, turns, follow_up_on=turns[-1] if follow_up else None
+        )
+        turn: Turn = {"topic": topic, "question": question.question, "is_follow_up": follow_up}
+        return {"turns": [*turns, turn]}
+
+    def wait_for_answer(state: InterviewState) -> dict[str, Any]:
+        turns = state["turns"]
+        current = turns[-1]
+        # Pause here. The value is what the API shows the candidate.
+        answer = interrupt(
+            {
+                "position": len(turns),
+                "topic": current["topic"],
+                "question": current["question"],
+                "is_follow_up": current["is_follow_up"],
+            }
+        )
+        return {"turns": [*turns[:-1], {**current, "answer": answer}]}
+
+    def evaluate(state: InterviewState) -> dict[str, Any]:
+        turns = state["turns"]
+        current = turns[-1]
+        evaluation = agents.evaluate(context(state), current["question"], current["answer"] or "")
+        result = {**evaluation.model_dump(), "overall": evaluation.scores.overall}
+        return {"turns": [*turns[:-1], {**current, "evaluation": result}]}
+
+    def coach(state: InterviewState) -> dict[str, Any]:
+        turns = state["turns"]
+        current = turns[-1]
+        evaluation = Evaluation.model_validate(current["evaluation"])
+        feedback = agents.coach(current["question"], current["answer"] or "", evaluation)
+        return {"turns": [*turns[:-1], {**current, "feedback": feedback.model_dump()}]}
+
+    def decide_next(state: InterviewState) -> dict[str, Any]:
+        """Adaptive routing, in code: predictable and unit-testable."""
+        current = state["turns"][-1]
+        evaluation = current["evaluation"] or {}
+        wants_follow_up = (
+            evaluation.get("needs_follow_up", False)
+            and evaluation.get("overall", 5) < FOLLOW_UP_THRESHOLD
+            and not current["is_follow_up"]  # at most one follow-up per topic
+        )
+        if wants_follow_up:
+            return {"follow_up_pending": True}
+
+        next_index = state["topic_index"] + 1
+        return {
+            "follow_up_pending": False,
+            "topic_index": next_index,
+            "done": next_index >= len(state["topics"]),
+        }
+
+    graph = StateGraph(InterviewState)
+    graph.add_node("plan", plan)
+    graph.add_node("ask", ask)
+    graph.add_node("wait_for_answer", wait_for_answer)
+    graph.add_node("evaluate", evaluate)
+    graph.add_node("coach", coach)
+    graph.add_node("decide_next", decide_next)
+
+    graph.add_edge(START, "plan")
+    graph.add_edge("plan", "ask")
+    graph.add_edge("ask", "wait_for_answer")
+    graph.add_edge("wait_for_answer", "evaluate")
+    graph.add_edge("evaluate", "coach")
+    graph.add_edge("coach", "decide_next")
+    graph.add_conditional_edges(
+        "decide_next", lambda state: END if state.get("done") else "ask", ["ask", END]
+    )
+
+    return graph.compile(checkpointer=checkpointer)
