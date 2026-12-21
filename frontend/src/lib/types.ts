@@ -1,0 +1,117 @@
+// Mirrors the backend's Pydantic response models (backend/src/dojo/**/schemas.py).
+
+export type Page<T> = { items: T[]; total: number; offset: number; limit: number };
+
+export type TokenPair = { access_token: string; refresh_token: string; token_type: string };
+
+export type User = {
+  id: string;
+  email: string;
+  full_name: string;
+  is_active: boolean;
+  created_at: string;
+};
+
+export type CandidateProfile = {
+  full_name: string | null;
+  headline: string | null;
+  seniority: string;
+  skills: string[];
+  soft_skills: string[];
+  experiences: { title: string; organization: string | null; summary: string }[];
+  education: { degree: string; institution: string | null; year: string | null }[];
+  languages: string[];
+};
+
+export type Document = {
+  id: string;
+  filename: string;
+  content_type: string;
+  profile: CandidateProfile | null;
+  analyzed_at: string | null;
+  created_at: string;
+};
+
+export type JobRequirements = {
+  role: string;
+  seniority: string;
+  required_skills: string[];
+  nice_to_have_skills: string[];
+  responsibilities: string[];
+  interview_focus: string[];
+};
+
+export type JobOffer = {
+  id: string;
+  title: string;
+  company: string | null;
+  description: string;
+  requirements: JobRequirements | null;
+  analyzed_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export const CRITERIA = ["relevance", "depth", "structure", "communication"] as const;
+export type Criterion = (typeof CRITERIA)[number];
+
+export type Evaluation = {
+  scores: Record<Criterion, number>;
+  strengths: string[];
+  weaknesses: string[];
+  needs_follow_up: boolean;
+  overall: number;
+};
+
+export type Turn = {
+  position: number;
+  topic: string;
+  question: string;
+  is_follow_up: boolean;
+  answer: string | null;
+  evaluation: Evaluation | null;
+  feedback: { feedback: string; tips: string[] } | null;
+  answered_at: string | null;
+};
+
+export type InterviewStatus = "in_progress" | "completed" | "cancelled";
+
+export type InterviewSummary = {
+  id: string;
+  status: InterviewStatus;
+  document_id: string | null;
+  job_offer_id: string | null;
+  max_topics: number;
+  topics: string[];
+  created_at: string;
+  completed_at: string | null;
+};
+
+export type Interview = InterviewSummary & { turns: Turn[]; current_question: Turn | null };
+
+export type Report = {
+  id: string;
+  interview_id: string;
+  overall_score: number;
+  criteria_scores: Record<Criterion, number>;
+  topic_scores: { topic: string; score: number; questions: number }[];
+  answered: number;
+  follow_ups: number;
+  summary: string;
+  strengths: string[];
+  improvements: string[];
+  next_steps: string[];
+  created_at: string;
+};
+
+export type Progress = {
+  points: {
+    interview_id: string;
+    completed_at: string;
+    overall_score: number;
+    criteria_scores: Record<Criterion, number>;
+  }[];
+  average: number | null;
+  best: number | null;
+  trend: number | null;
+};
