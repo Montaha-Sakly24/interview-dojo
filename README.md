@@ -100,7 +100,7 @@ uv run ruff check .
 - [x] **Phase 2:** authentication (register, login, JWT access and refresh tokens, protected routes)
 - [x] **Phase 3:** CV and job offer processing (PDF/DOCX/TXT upload, text extraction, structured LLM analysis)
 - [x] **Phase 4:** AI interview engine (LangGraph: Interviewer, Evaluator and Coach agents, interrupt/resume, adaptive follow-ups)
-- [ ] **Phase 5:** interview reports
+- [x] **Phase 5:** interview reports (scores per criterion and topic, Coach summary, progress over time)
 - [ ] **Phase 6:** frontend (Next.js)
 - [ ] **Phase 7:** quality and CI (tests, GitHub Actions, documentation)
 
