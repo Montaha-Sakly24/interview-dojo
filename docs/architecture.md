@@ -87,6 +87,19 @@ The first version created LangGraph's checkpoint tables lazily, on the first int
 
 The graph checkpoint is LangGraph's internal format. After every step the service copies the turns (question, answer, evaluation, feedback) into the `interview_turns` table, which the API and the reports read. The product's data never depends on a library's private storage format.
 
+## Reports
+
+`POST /interviews/{id}/report` builds the final report of a completed interview in two parts:
+
+1. **Numbers, in code** (`modules/reports/scoring.py`): average per criterion, per topic (follow-ups count toward their topic) and overall, plus the most frequent strengths and weaknesses. They're exact, reproducible and comparable across interviews.
+2. **Narrative, by the Coach agent** (`ai/reports.py`): a summary, strengths, priority improvements and next steps. It receives the computed numbers and is told not to change them.
+
+`GET /reports/progress` returns every reported interview's score over time, with average, best and trend, for the progress chart.
+
+### Lesson learned: Alembic and tables it doesn't own
+
+Autogenerate compares the models with the database. LangGraph's checkpoint tables aren't in our models, so the first `reports` migration contained `DROP TABLE checkpoints...`. In production that would have deleted every interview in progress. `alembic/env.py` now has an `include_object` hook that ignores tables our models don't define, and a test guards it.
+
 ## Security
 
 - Passwords: Argon2. Auth: JWT access (30 min) + refresh (7 days) tokens with a `type` claim.
