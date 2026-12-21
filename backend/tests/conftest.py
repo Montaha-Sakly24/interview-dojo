@@ -14,6 +14,8 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import Session
 
+from dojo.ai.analysis import get_document_analyzer
+from dojo.ai.schemas import CandidateProfile, JobRequirements
 from dojo.core.config import get_settings
 from dojo.core.database import get_db
 from dojo.main import create_app
@@ -92,3 +94,36 @@ def auth_headers(client: TestClient) -> dict[str, str]:
     register(client)
     token = login(client).json()["access_token"]
     return {"Authorization": f"Bearer {token}"}
+
+
+class FakeAnalyzer:
+    """Stands in for the LLM: deterministic, instant, records what it received."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    def analyze_cv(self, text: str) -> CandidateProfile:
+        self.calls.append(text)
+        return CandidateProfile(
+            full_name="Amira Ben Ali",
+            headline="Junior Python developer",
+            seniority="junior",
+            skills=["Python", "FastAPI"],
+        )
+
+    def analyze_job_offer(self, text: str) -> JobRequirements:
+        self.calls.append(text)
+        return JobRequirements(
+            role="Backend Developer",
+            seniority="junior",
+            required_skills=["Python", "SQL"],
+            responsibilities=["Build REST APIs"],
+            interview_focus=["API design", "Databases"],
+        )
+
+
+@pytest.fixture
+def fake_analyzer(client: TestClient) -> FakeAnalyzer:
+    analyzer = FakeAnalyzer()
+    client.app.dependency_overrides[get_document_analyzer] = lambda: analyzer
+    return analyzer

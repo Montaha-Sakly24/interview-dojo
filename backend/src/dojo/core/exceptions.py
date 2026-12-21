@@ -39,6 +39,30 @@ class ForbiddenError(DojoError):
     code = "forbidden"
 
 
+class InvalidInputError(DojoError):
+    """Well-formed request whose content can't be processed (e.g. an empty PDF)."""
+
+    status_code = 422
+    code = "invalid_input"
+
+
+class PayloadTooLargeError(DojoError):
+    status_code = 413
+    code = "payload_too_large"
+
+
+class UnsupportedMediaTypeError(DojoError):
+    status_code = 415
+    code = "unsupported_media_type"
+
+
+class ServiceUnavailableError(DojoError):
+    """A dependency (database, LLM) is down. The client may retry later."""
+
+    status_code = 503
+    code = "service_unavailable"
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(DojoError)
     async def handle_dojo_error(_: Request, exc: DojoError) -> JSONResponse:
