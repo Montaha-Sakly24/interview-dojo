@@ -8,6 +8,9 @@ Services still call commit(): the session turns those into SAVEPOINTs.
 import os
 from collections.abc import Iterator
 
+# Tests use an in-memory checkpointer: don't touch LangGraph's Postgres tables.
+os.environ["SETUP_CHECKPOINTER_ON_STARTUP"] = "false"
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text

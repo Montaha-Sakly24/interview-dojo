@@ -1,0 +1,172 @@
+"""Unit tests of the LangGraph workflow itself: no HTTP, no database, no LLM."""
+
+from langgraph.checkpoint.memory import InMemorySaver
+
+from dojo.ai.interview.engine import InterviewEngine
+from dojo.ai.interview.graph import FALLBACK_TOPICS
+from tests.fake_agents import FakeInterviewAgents
+
+
+def new_engine(agents: FakeInterviewAgents | None = None, saver=None) -> InterviewEngine:
+    return InterviewEngine(agents or FakeInterviewAgents(), saver or InMemorySaver())
+
+
+def start(engine: InterviewEngine, topics: int = 2, thread: str = "t1"):
+    return engine.start(thread, job=None, candidate=None, max_topics=topics)
+
+
+def test_start_plans_topics_and_pauses_on_first_question() -> None:
+    step = start(new_engine())
+
+    assert step.topics == ["Python basics", "API design"]
+    assert step.next_question == {
+        "position": 1,
+        "topic": "Python basics",
+        "question": "Question about Python basics?",
+        "is_follow_up": False,
+    }
+    assert not step.done
+
+
+def test_good_answers_move_through_topics_until_done() -> None:
+    engine = new_engine()
+    start(engine)
+
+    second = engine.answer("t1", "A solid answer with an example.")
+    assert second.next_question["topic"] == "API design"
+    first_turn = second.turns[0]
+    assert first_turn["answer"] == "A solid answer with an example."
+    assert first_turn["evaluation"]["overall"] == 4.5
+    assert first_turn["feedback"]["feedback"] == "Good effort."
+
+    last = engine.answer("t1", "Another solid answer.")
+    assert last.done
+    assert len(last.turns) == 2
+
+
+def test_vague_answer_triggers_one_follow_up_on_same_topic() -> None:
+    engine = new_engine()
+    start(engine)
+
+    step = engine.answer("t1", "Something vague.")
+
+    assert step.next_question["topic"] == "Python basics"
+    assert step.next_question["is_follow_up"] is True
+    assert step.next_question["question"] == "Follow-up about Python basics?"
+
+
+def test_never_more_than_one_follow_up_per_topic() -> None:
+    engine = new_engine()
+    start(engine)
+
+    engine.answer("t1", "Something vague.")
+    step = engine.answer("t1", "Still vague.")  # vague again, on the follow-up
+
+    assert step.next_question["topic"] == "API design"
+    assert step.next_question["is_follow_up"] is False
+
+
+def test_code_overrides_follow_up_request_when_score_is_high() -> None:
+    engine = new_engine()
+    start(engine)
+
+    step = engine.answer("t1", "Great answer, but flagged by the model.")
+
+    assert step.next_question["topic"] == "API design"
+
+
+def test_interview_survives_a_restart() -> None:
+    """A new engine on the same checkpointer resumes the paused interview."""
+    saver = InMemorySaver()
+    start(new_engine(saver=saver))
+
+    restarted = new_engine(saver=saver)
+    step = restarted.answer("t1", "A solid answer.")
+
+    assert step.next_question["position"] == 2
+
+
+def test_interviews_are_isolated_by_thread() -> None:
+    engine = new_engine()
+    start(engine, thread="a")
+    start(engine, thread="b")
+
+    engine.answer("a", "A solid answer.")
+    step_b = engine.answer("b", "Something vague.")
+
+    assert step_b.next_question["is_follow_up"] is True
+    assert len(step_b.turns) == 2
+
+
+def test_empty_plan_falls_back_to_default_topics() -> None:
+    step = start(new_engine(FakeInterviewAgents(topics=["   "])), topics=3)
+
+    assert step.topics == FALLBACK_TOPICS[:3]
+
+
+def test_retry_after_llm_failure_continues_where_it_stopped() -> None:
+    from dojo.core.exceptions import ServiceUnavailableError
+
+    class FlakyAgents(FakeInterviewAgents):
+        failures = 1
+
+        def evaluate(self, ctx, question, answer):
+            if self.failures:
+                self.failures -= 1
+                raise ServiceUnavailableError("Ollama crashed")
+            return super().evaluate(ctx, question, answer)
+
+    engine = new_engine(FlakyAgents())
+    start(engine)
+
+    try:
+        engine.answer("t1", "My first answer.")
+    except ServiceUnavailableError:
+        pass
+
+    step = engine.answer("t1", "My first answer.")  # the candidate retries
+
+    assert step.turns[0]["answer"] == "My first answer."
+    assert step.turns[0]["evaluation"] is not None
+    assert step.next_question["position"] == 2
+
+
+def test_short_plan_is_padded_and_paragraph_topics_are_trimmed() -> None:
+    paragraph = (
+        "Building an LLM Assistant: Can you walk me through your approach to building an "
+        "LLM assistant? How would you implement a RAG pipeline?"
+    )
+    step = start(new_engine(FakeInterviewAgents(topics=[paragraph])), topics=3)
+
+    assert step.topics == ["Building an LLM Assistant", *FALLBACK_TOPICS[:2]]
+
+
+def test_clean_topic_caps_length_on_a_word_boundary() -> None:
+    from dojo.ai.interview.graph import MAX_TOPIC_CHARS, clean_topic
+
+    topic = clean_topic("word " * 40)
+
+    assert len(topic) <= MAX_TOPIC_CHARS
+    assert not topic.endswith(" ")
+    assert topic.split() == ["word"] * len(topic.split())
+
+
+def test_coach_feedback_is_cleaned_of_placeholders_and_dangling_list_intro() -> None:
+    from dojo.ai.interview.schemas import Feedback
+
+    feedback = Feedback(
+        feedback="Hey [Candidate's Name], good start. Add more depth. Here are some tips:",
+        tips=["Give an example."],
+    )
+
+    assert feedback.feedback == "Hey, good start. Add more depth."
+
+
+def test_coach_tips_are_unnumbered_and_capped_at_three() -> None:
+    from dojo.ai.interview.schemas import Feedback
+
+    feedback = Feedback(
+        feedback="Ok.", tips=["1. **Clarify** the context", "2) Be concise", "", "c", "d"]
+    )
+
+    assert feedback.tips == ["**Clarify** the context", "Be concise", "c"]
