@@ -1,11 +1,23 @@
 """FastAPI application factory and entry point."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from dojo.ai.interview.engine import close_interview_engine, setup_checkpointer
 from dojo.api.v1.router import api_router
 from dojo.core.config import get_settings
 from dojo.core.exceptions import register_exception_handlers
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    if get_settings().setup_checkpointer_on_startup:
+        setup_checkpointer()  # before any request: see setup_checkpointer's docstring
+    yield
+    close_interview_engine()  # release the LangGraph checkpointer's DB connections
 
 
 def create_app() -> FastAPI:
@@ -16,6 +28,7 @@ def create_app() -> FastAPI:
         version=settings.app_version,
         debug=settings.debug,
         description="AI-powered multi-agent interview simulator.",
+        lifespan=lifespan,
     )
 
     app.add_middleware(

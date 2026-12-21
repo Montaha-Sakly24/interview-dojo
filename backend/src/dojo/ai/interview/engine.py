@@ -1,0 +1,112 @@
+"""A small facade over the compiled graph: start an interview, answer a question.
+
+The graph state lives in PostgreSQL (LangGraph's PostgresSaver), keyed by
+thread_id = interview id. So an interview paused on a question survives a
+server restart, and any API worker can resume it.
+"""
+
+from dataclasses import dataclass, field
+from functools import lru_cache
+from typing import Any
+
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.postgres import PostgresSaver
+from langgraph.types import Command
+from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool
+from sqlalchemy.engine import make_url
+
+from dojo.ai.interview.agents import InterviewAgents, LLMInterviewAgents
+from dojo.ai.interview.graph import build_interview_graph
+from dojo.ai.interview.state import Turn
+from dojo.core.config import get_settings
+
+
+@dataclass
+class EngineStep:
+    """What the graph produced since the last call."""
+
+    turns: list[Turn] = field(default_factory=list)
+    topics: list[str] = field(default_factory=list)
+    next_question: dict[str, Any] | None = None  # the interrupt payload, if paused
+
+    @property
+    def done(self) -> bool:
+        return self.next_question is None
+
+
+class InterviewEngine:
+    def __init__(self, agents: InterviewAgents, checkpointer: BaseCheckpointSaver) -> None:
+        self.graph = build_interview_graph(agents, checkpointer)
+
+    def start(
+        self,
+        thread_id: str,
+        *,
+        job: dict[str, Any] | None,
+        candidate: dict[str, Any] | None,
+        max_topics: int,
+    ) -> EngineStep:
+        state = {"job": job, "candidate": candidate, "max_topics": max_topics}
+        return self._step(self.graph.invoke(state, self._config(thread_id)))
+
+    def answer(self, thread_id: str, answer: str) -> EngineStep:
+        config = self._config(thread_id)
+        if self.graph.get_state(config).interrupts:
+            command: Command | None = Command(resume=answer)
+        else:
+            # A previous call failed midway (e.g. Ollama crashed during evaluation).
+            # The answer is already in the checkpoint: continue where it stopped.
+            command = None
+        return self._step(self.graph.invoke(command, config))
+
+    @staticmethod
+    def _config(thread_id: str) -> dict[str, Any]:
+        return {"configurable": {"thread_id": thread_id}}
+
+    @staticmethod
+    def _step(result: dict[str, Any]) -> EngineStep:
+        interrupts = result.get("__interrupt__") or []
+        return EngineStep(
+            turns=list(result.get("turns", [])),
+            topics=list(result.get("topics", [])),
+            next_question=interrupts[0].value if interrupts else None,
+        )
+
+
+_pool: ConnectionPool | None = None
+
+
+def _checkpointer_dsn() -> str:
+    # LangGraph uses psycopg directly, so drop SQLAlchemy's "+psycopg" driver suffix.
+    url = make_url(get_settings().database_url).set(drivername="postgresql")
+    return url.render_as_string(hide_password=False)
+
+
+def setup_checkpointer() -> None:
+    """Create LangGraph's checkpoint tables if missing. Call once at startup.
+
+    Never call this inside a request: setup() runs CREATE INDEX CONCURRENTLY,
+    which waits for every open transaction to finish, including the request's
+    own, so it would wait forever (a self-deadlock).
+    """
+    with PostgresSaver.from_conn_string(_checkpointer_dsn()) as checkpointer:
+        checkpointer.setup()
+
+
+@lru_cache
+def get_interview_engine() -> InterviewEngine:
+    """FastAPI dependency: built on first use; tests override it."""
+    global _pool
+    _pool = ConnectionPool(
+        _checkpointer_dsn(),
+        kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
+        max_size=10,
+        open=True,
+    )
+    return InterviewEngine(LLMInterviewAgents(), PostgresSaver(_pool))
+
+
+def close_interview_engine() -> None:
+    if _pool is not None:
+        _pool.close()
