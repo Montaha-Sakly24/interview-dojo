@@ -95,7 +95,7 @@ uv run ruff check .
 
 - [x] **Phase 0:** project setup (FastAPI skeleton, config, Docker, tooling)
 - [x] **Phase 1:** database and CRUD (SQLAlchemy, Alembic migrations, users module)
-- [ ] **Phase 2:** authentication (register, login, JWT, protected routes)
+- [x] **Phase 2:** authentication (register, login, JWT access and refresh tokens, protected routes)
 - [ ] **Phase 3:** CV and job offer processing (upload, text extraction, LLM analysis)
 - [ ] **Phase 4:** AI interview engine (LangGraph: Interviewer, Evaluator and Coach agents)
 - [ ] **Phase 5:** interview reports

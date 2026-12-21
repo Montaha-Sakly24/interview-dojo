@@ -2,7 +2,10 @@
 
 from functools import lru_cache
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEV_JWT_SECRET = "dev-only-secret-change-me-in-production-0123456789"
 
 
 class Settings(BaseSettings):
@@ -19,9 +22,21 @@ class Settings(BaseSettings):
     # Database
     database_url: str = "postgresql+psycopg://dojo:dojo@localhost:5433/dojo"
 
+    # Auth (JWT)
+    jwt_secret_key: str = DEV_JWT_SECRET
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 30
+    refresh_token_expire_days: int = 7
+
     # LLM (local Ollama)
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "qwen2.5:7b"
+
+    @model_validator(mode="after")
+    def _require_real_secret_in_production(self) -> "Settings":
+        if self.environment == "production" and self.jwt_secret_key == DEV_JWT_SECRET:
+            raise ValueError("JWT_SECRET_KEY must be set in production.")
+        return self
 
 
 @lru_cache

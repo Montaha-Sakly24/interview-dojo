@@ -42,7 +42,9 @@ class ForbiddenError(DojoError):
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(DojoError)
     async def handle_dojo_error(_: Request, exc: DojoError) -> JSONResponse:
+        headers = {"WWW-Authenticate": "Bearer"} if exc.status_code == 401 else None
         return JSONResponse(
             status_code=exc.status_code,
             content={"error": {"code": exc.code, "message": exc.message}},
+            headers=headers,
         )

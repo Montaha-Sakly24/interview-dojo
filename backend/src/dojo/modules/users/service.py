@@ -36,9 +36,6 @@ class UserService:
             raise NotFoundError("User not found.")
         return user
 
-    def list(self, offset: int, limit: int) -> tuple[list[User], int]:
-        return self.repo.list(offset, limit)
-
     def update(self, user_id: uuid.UUID, data: UserUpdate) -> User:
         user = self.get(user_id)
         if data.full_name is not None:

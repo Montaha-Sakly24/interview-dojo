@@ -68,3 +68,27 @@ def client(db: Session) -> Iterator[TestClient]:
     app.dependency_overrides[get_db] = lambda: db
     with TestClient(app) as test_client:
         yield test_client
+
+
+PASSWORD = "s3cret-pass"
+
+
+def register(client: TestClient, email: str = "amira@example.com") -> dict:
+    response = client.post(
+        "/api/v1/auth/register",
+        json={"email": email, "full_name": "Amira Ben Ali", "password": PASSWORD},
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def login(client: TestClient, email: str = "amira@example.com", password: str = PASSWORD):
+    return client.post("/api/v1/auth/login", data={"username": email, "password": password})
+
+
+@pytest.fixture
+def auth_headers(client: TestClient) -> dict[str, str]:
+    """Register a user and return the Authorization header for them."""
+    register(client)
+    token = login(client).json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
