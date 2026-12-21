@@ -8,6 +8,8 @@ import re
 
 from pydantic import BaseModel, Field, field_validator
 
+from dojo.ai.text import clean_coach_text
+
 
 class InterviewPlan(BaseModel):
     """Interviewer agent, once at the start: which topics to cover, in order."""
@@ -68,13 +70,7 @@ class Feedback(BaseModel):
     @field_validator("feedback")
     @classmethod
     def _clean_feedback(cls, text: str) -> str:
-        # Remove placeholders like "[Candidate's Name]" with the space before them.
-        text = re.sub(r",?\s*\[[^\]]*\]", "", text)
-        # Drop a last sentence that announces a list ("Here are some tips:"): tips has them.
-        sentences = re.split(r"(?<=[.!?:])\s+", text.strip())
-        if len(sentences) > 1 and sentences[-1].endswith(":"):
-            sentences = sentences[:-1]
-        return " ".join(sentences)
+        return clean_coach_text(text)
 
     @field_validator("tips")
     @classmethod
