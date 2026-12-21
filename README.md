@@ -41,7 +41,7 @@ interview-dojo/
 │   │   ├── modules/         # one folder per business domain
 │   │   └── ai/              # LLM client, prompts, LangGraph agents
 │   └── tests/
-├── frontend/
+├── frontend/            # Next.js + TypeScript + Tailwind (see frontend/README.md)
 ├── docs/
 └── docker-compose.yml
 ```
@@ -59,7 +59,7 @@ modules/<name>/
 
 ## Getting started
 
-Prerequisites: Python 3.12+, [uv](https://docs.astral.sh/uv/), Docker, and Ollama with the model pulled:
+Prerequisites: Python 3.12+, [uv](https://docs.astral.sh/uv/), Node.js 20+, Docker, and Ollama with the model pulled:
 
 ```bash
 ollama pull qwen2.5:7b
@@ -85,12 +85,25 @@ uv run uvicorn dojo.main:app --reload
 
 The API docs are at http://localhost:8000/docs.
 
+Then the web app, in a second terminal:
+
+```bash
+cd frontend
+cp .env.example .env.local
+npm install
+npm run dev        # http://localhost:3000
+```
+
 Run the tests and the linter (tests use a separate `dojo_test` database, created automatically):
 
 ```bash
 cd backend
 uv run pytest
 uv run ruff check .
+
+cd ../frontend
+npm run lint
+npm run build
 ```
 
 ## Roadmap
@@ -101,7 +114,7 @@ uv run ruff check .
 - [x] **Phase 3:** CV and job offer processing (PDF/DOCX/TXT upload, text extraction, structured LLM analysis)
 - [x] **Phase 4:** AI interview engine (LangGraph: Interviewer, Evaluator and Coach agents, interrupt/resume, adaptive follow-ups)
 - [x] **Phase 5:** interview reports (scores per criterion and topic, Coach summary, progress over time)
-- [ ] **Phase 6:** frontend (Next.js)
+- [x] **Phase 6:** frontend (Next.js)
 - [ ] **Phase 7:** quality and CI (tests, GitHub Actions, documentation)
 
 Planned later: RAG over a question bank (embeddings + vector search), MCP tools, interview history and progress tracking.
