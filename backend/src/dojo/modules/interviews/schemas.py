@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
 from dojo.ai.interview.schemas import Evaluation, Feedback
 from dojo.ai.interview.settings import (
@@ -60,7 +60,13 @@ class TurnRead(BaseModel):
     answer: str | None
     evaluation: EvaluationRead | None
     feedback: Feedback | None
+    skills: list[str] = Field(default_factory=list, description="Skills this question exercises")
     answered_at: datetime | None
+
+    @field_validator("skills", mode="before")
+    @classmethod
+    def _untagged_is_empty(cls, value: list[str] | None) -> list[str]:
+        return value or []
 
 
 class InterviewSummary(BaseModel):
