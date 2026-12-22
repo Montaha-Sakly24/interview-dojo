@@ -76,6 +76,20 @@ export type Turn = {
 
 export type InterviewStatus = "in_progress" | "completed" | "cancelled";
 
+export type InterviewType = "mixed" | "technical" | "behavioral" | "hr" | "situational";
+export type Difficulty = "beginner" | "intermediate" | "advanced";
+export type InterviewMode = "practice" | "realistic" | "timed";
+export type Language = "en" | "fr";
+
+export type RoleTemplate = {
+  id: string;
+  title: string;
+  description: string;
+  seniority: string;
+  required_skills: string[];
+  interview_focus: string[];
+};
+
 export type InterviewSummary = {
   id: string;
   status: InterviewStatus;
@@ -83,6 +97,13 @@ export type InterviewSummary = {
   job_offer_id: string | null;
   max_topics: number;
   topics: string[];
+  interview_type: InterviewType;
+  difficulty: Difficulty;
+  language: Language;
+  mode: InterviewMode;
+  answer_time_limit: number | null;
+  focus_topics: string[];
+  template: string | null;
   created_at: string;
   completed_at: string | null;
 };
