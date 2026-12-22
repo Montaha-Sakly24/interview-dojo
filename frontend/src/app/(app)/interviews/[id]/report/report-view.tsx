@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { Button, ButtonLink, Card, ErrorBox, ScoreBadge, ScoreBar, Spinner } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
-import { CRITERIA, type Report } from "@/lib/types";
+import { CRITERIA, type DeliverySummary, type Report } from "@/lib/types";
 
 export function ReportView() {
   const { id } = useParams<{ id: string }>();
@@ -112,7 +112,60 @@ export function ReportView() {
         <ListCard title="Priority improvements" items={report.improvements} marker="!" tone="text-rose-600" />
       </div>
       <ListCard title="Next steps" items={report.next_steps} marker="→" tone="text-indigo-600" />
+      {report.delivery && <DeliveryCard delivery={report.delivery} />}
     </div>
+  );
+}
+
+/** Voice and video interviews: how the answers were said. Separate from the scores above. */
+function DeliveryCard({ delivery }: { delivery: DeliverySummary }) {
+  const stats = [
+    { label: "Pace", value: delivery.wpm ? `${delivery.wpm}` : "—", unit: "words/min", hint: "110–170 is easy to follow" },
+    {
+      label: "Filler words",
+      value: delivery.fillers_per_minute !== null ? `${delivery.fillers_per_minute}` : "—",
+      unit: "per minute",
+      hint: delivery.top_fillers.length ? delivery.top_fillers.map((w) => `"${w}"`).join(", ") : "none detected",
+    },
+    {
+      label: "Long pauses",
+      value: `${delivery.long_pauses}`,
+      unit: "of 2 s or more",
+      hint: delivery.longest_pause ? `longest ${delivery.longest_pause} s` : "",
+    },
+  ];
+  return (
+    <Card>
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-semibold">How you spoke</h2>
+        <p className="text-xs text-slate-500">
+          {delivery.answers} spoken {delivery.answers === 1 ? "answer" : "answers"} · measured from the audio, not part of the scores
+        </p>
+      </div>
+      <dl className="grid gap-4 sm:grid-cols-3">
+        {stats.map((s) => (
+          <div key={s.label} className="rounded-lg bg-slate-50 p-3">
+            <dt className="text-xs text-slate-500">{s.label}</dt>
+            <dd className="mt-1">
+              <span className="text-2xl font-semibold tabular-nums text-slate-900">{s.value}</span>{" "}
+              <span className="text-xs text-slate-500">{s.unit}</span>
+            </dd>
+            {s.hint && <dd className="mt-1 text-xs text-slate-500">{s.hint}</dd>}
+          </div>
+        ))}
+      </dl>
+      {delivery.observations.length > 0 && (
+        <ul className="mt-4 space-y-1.5 text-sm text-slate-700">
+          {delivery.observations.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-3 text-xs text-slate-400">
+        Speech recognition tends to drop hesitations, so the filler count is a minimum. Nothing is inferred from your face or
+        tone of voice.
+      </p>
+    </Card>
   );
 }
 
