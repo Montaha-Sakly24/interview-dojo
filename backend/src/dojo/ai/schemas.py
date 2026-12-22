@@ -15,13 +15,48 @@ from pydantic import BaseModel, Field, field_validator
 Seniority = Literal["intern", "junior", "mid", "senior", "lead"]
 
 
+# "Strong PostgreSQL skills: indexing, …" names a skill; "Backend: Python, …" a category.
+_REQUIREMENT_WORDS = {"skill", "skills", "experience", "knowledge", "proficiency", "expertise"}
+_PREFIX_FILLER = _REQUIREMENT_WORDS | {
+    "strong", "solid", "good", "proven", "excellent", "deep", "advanced", "hands-on",
+    "of", "in", "with", "on", "a", "an", "the",
+}  # fmt: skip
+_GENERIC = {
+    "technical", "backend", "frontend", "database", "databases", "language", "languages",
+    "programming", "tools", "frameworks", "cloud", "devops", "testing", "data", "soft",
+}  # fmt: skip
+
+
+def _named_skill(prefix: str) -> str | None:
+    """The skill a requirement-style prefix names ("Strong PostgreSQL skills" → PostgreSQL)."""
+    words = prefix.split()
+    if not _REQUIREMENT_WORDS & {w.lower() for w in words}:
+        return None
+    core = [w for w in words if w.lower() not in _PREFIX_FILLER]
+    if not core or all(w.lower() in _GENERIC for w in core):
+        return None
+    return " ".join(core)
+
+
 def split_skill_list(values: list[str]) -> list[str]:
-    """Flatten items like "Backend: Python, FastAPI" into ["Python", "FastAPI"], deduplicated."""
+    """Flatten items like "Backend: Python, FastAPI" into ["Python", "FastAPI"], deduplicated.
+
+    A prefix that names a skill is kept, with the details in parentheses:
+    "Strong PostgreSQL skills: indexing, transactions" → "PostgreSQL (indexing, transactions)".
+    """
     skills: list[str] = []
     seen: set[str] = set()
     for value in values:
-        if ":" in value:  # drop a category prefix such as "Databases:"
-            value = value.split(":", 1)[1]
+        if ":" in value:
+            prefix, value = value.split(":", 1)
+            named = _named_skill(prefix)
+            if named:  # one skill with its details
+                details = [p.strip(" .-–") for p in _split_outside_parentheses(value)]
+                value = f"{named} ({', '.join(d for d in details if d)})"
+                if value.lower() not in seen:
+                    seen.add(value.lower())
+                    skills.append(value)
+                continue
         for part in _split_outside_parentheses(value):
             skill = part.strip(" .-–")
             if skill and skill.lower() not in seen:

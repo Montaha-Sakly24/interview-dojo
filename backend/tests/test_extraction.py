@@ -76,3 +76,22 @@ def test_skill_flattening_keeps_commas_inside_parentheses() -> None:
     skills = split_skill_list(["Docker, open source models (Llama, Mistral); Git"])
 
     assert skills == ["Docker", "open source models (Llama, Mistral)", "Git"]
+
+
+def test_a_prefix_that_names_a_skill_is_kept() -> None:
+    from dojo.ai.schemas import split_skill_list
+
+    skills = split_skill_list(
+        [
+            "Strong PostgreSQL skills: schema design, indexing, query optimization",
+            "Backend: Python, FastAPI",  # a category: dropped
+            "Good programming skills: Go",  # generic: dropped
+        ]
+    )
+
+    assert skills == [
+        "PostgreSQL (schema design, indexing, query optimization)",
+        "Python",
+        "FastAPI",
+        "Go",
+    ]
