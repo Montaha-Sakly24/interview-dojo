@@ -9,10 +9,11 @@
 ## How it works
 
 1. **Upload your CV** (PDF, DOCX or TXT) and **paste a job offer**: an LLM extracts your profile and the job's requirements as structured data.
-2. **Configure and start an interview**: pick a job offer or a role template (AI Engineer, Backend, Frontend…), the type (technical, behavioral, HR, situational or mixed), the difficulty, the language (English or French), the mode (practice, realistic or timed) and, optionally, your own topics. The Interviewer plans the rest and asks one question at a time.
-3. **Answer in the chat**: the Evaluator scores each answer from 1 to 5 on four criteria, the Coach gives feedback and tips, and a weak answer triggers a follow-up question.
-4. **Get a final report**: scores per criterion and per topic (computed in code), plus the Coach's summary and next steps.
-5. **Track your progress** over interviews on the dashboard.
+2. **Check the skill match**: see how well your CV fits the offer (a score computed in code, each skill marked strong, basic, partial or missing, with the experience that proves it), then get a preparation plan from the Career Advisor.
+3. **Configure and start an interview**: pick a job offer or a role template (AI Engineer, Backend, Frontend…), the type (technical, behavioral, HR, situational or mixed), the difficulty, the language (English or French), the mode (practice, realistic or timed) and, optionally, your own topics. The Interviewer plans the rest and asks one question at a time.
+4. **Answer in the chat**: the Evaluator scores each answer from 1 to 5 on four criteria, the Coach gives feedback and tips, and a weak answer triggers a follow-up question.
+5. **Get a final report**: scores per criterion and per topic (computed in code), plus the Coach's summary and next steps.
+6. **Track your progress** over interviews on the dashboard.
 
 ## Concept
 
@@ -23,6 +24,8 @@ Interview Dojo uses a **multi-agent architecture** orchestrated with LangGraph:
 | **Interviewer** | Conducts the interview and generates questions adapted to the CV, the job offer and previous answers |
 | **Evaluator** | Scores each answer against explicit criteria (relevance, depth, structure, communication) |
 | **Coach** | Turns evaluations into constructive feedback and improvement tips |
+
+Outside the interview, a **Career Advisor** turns the computed CV ↔ offer skill match into a preparation plan.
 
 The LLM runs **locally with [Ollama](https://ollama.com)**, so no API key is needed and no data leaves the machine.
 
@@ -123,7 +126,7 @@ Every pull request and every push to `main` runs [GitHub Actions](.github/workfl
 
 | Job | Checks |
 |---|---|
-| **Backend** | Ruff lint and format, Alembic `upgrade → downgrade → upgrade` and `alembic check` (models and migrations match), 106 Pytest tests on a real PostgreSQL service |
+| **Backend** | Ruff lint and format, Alembic `upgrade → downgrade → upgrade` and `alembic check` (models and migrations match), 140 Pytest tests on a real PostgreSQL service |
 | **Frontend** | ESLint, TypeScript type-check (after `next typegen`), production build |
 
 The tests replace the LLM with fake agents, so they're fast, deterministic and need no Ollama. The real model is checked with manual end-to-end runs.
@@ -139,5 +142,6 @@ The tests replace the LLM with fake agents, so they're fast, deterministic and n
 - [x] **Phase 6:** frontend (Next.js)
 - [x] **Phase 7:** quality and CI (GitHub Actions: lint, migrations check, tests, frontend build)
 - [x] **Phase 8:** interview configuration (types, difficulty, language, practice/realistic/timed modes, chosen topics, role templates, resume)
+- [x] **Phase 9:** skill gap analysis (CV ↔ offer match score, skill levels with evidence, preparation plan, practice the gaps)
 
 Planned later: RAG over a question bank (embeddings + vector search), MCP tools, voice answers, and running the whole stack with `docker compose up`.
