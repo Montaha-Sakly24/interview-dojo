@@ -143,6 +143,17 @@ ask:    topic + job role  ──nomic-embed-text──▶ query vector ──▶
 
 Why pgvector and not a separate vector database: the questions, their filters (category, difficulty, role) and the rest of the data already live in PostgreSQL. One database means one backup, transactions, and SQL filters combined with vector search. A dedicated engine such as Qdrant becomes worth it at millions of vectors.
 
+## Learning system
+
+Interviews become a per-skill learning record (`modules/learning/`). Like the reports and the skill match, **every number is computed in code**.
+
+1. **Tagging** (`tagging.py`): when a turn is saved, it gets the skills it exercises. These are the job's skills and the CV's skills named in its topic or question (a specific tool counts for its category, so Qdrant counts as "vector databases"), plus the skills of the **closest** bank question the Interviewer was shown. In a live test, also using the second reference tagged "ORM" on a question about SQL indexes. A follow-up keeps its question's skills. Turns saved before tagging existed are tagged the first time progress is read.
+2. **Mastery** (`mastery.py`): a recency-weighted average of the answer scores, where each older answer counts 0.7× the next one. Progress shows quickly, and one old bad answer doesn't stick. Levels are weak < 2.5 ≤ developing < 3.5 ≤ strong. With fewer than 3 answers, a level is marked as a *first impression*. A trend compares the last two answers with the two before.
+3. **Spaced repetition**: a weak skill is due again after 1 day, a developing one after 3, a strong one after 7, doubled to 14 when the last two answers scored ≥ 4.
+4. **Review plan** (`GET /learning/review`): the due skills, weakest first, each with bank questions tagged with that skill at the right difficulty (beginner for a weak skill). "Start a review interview" opens the interview form with those topics and that difficulty.
+
+Skill names are grouped by the skill match's normalization, so "LLMs" and "large language models" are the same skill. The clock is a FastAPI dependency, so tests can move time forward and check the schedule.
+
 ## Reports
 
 `POST /interviews/{id}/report` builds the final report of a completed interview in two parts:
