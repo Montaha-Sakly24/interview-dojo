@@ -75,14 +75,35 @@ modules/<name>/
 
 ## Getting started
 
-Prerequisites: Python 3.12+, [uv](https://docs.astral.sh/uv/), Node.js 20+, Docker, and Ollama with the models pulled:
+### With Docker: the whole stack in one command
+
+Prerequisites: Docker, and [Ollama](https://ollama.com) with the models pulled.
 
 ```bash
 ollama pull qwen2.5:7b
 ollama pull nomic-embed-text
+
+docker compose up --build
 ```
 
-Then:
+Then open http://localhost:3000 (API docs: http://localhost:8000/docs). On start, the API applies the migrations and loads the question bank. The containers use the Ollama on your machine, which is the fastest option because it can use your GPU. To run Ollama in Docker as well (it pulls the models the first time):
+
+```bash
+OLLAMA_BASE_URL=http://ollama:11434 docker compose --profile ollama up --build
+```
+
+| Service | Image | |
+|---|---|---|
+| `db` | pgvector/pgvector:pg17 | data in the `pgdata` volume, host port 5433 |
+| `backend` | `backend/Dockerfile` (multi-stage uv build, non-root) | runs migrations and the seed, then Uvicorn |
+| `frontend` | `frontend/Dockerfile` (Next.js standalone, non-root) | |
+| `ollama` (optional) | ollama/ollama | `--profile ollama` |
+
+For anything beyond a local demo, set `JWT_SECRET_KEY` and `POSTGRES_PASSWORD` in a root `.env` file; Compose reads it.
+
+### Local development
+
+Prerequisites: Python 3.12+, [uv](https://docs.astral.sh/uv/), Node.js 20+, Docker (or a local PostgreSQL with pgvector), and Ollama with the models above.
 
 ```bash
 # 1. Start PostgreSQL (exposed on host port 5433)
@@ -135,6 +156,7 @@ Every pull request and every push to `main` runs [GitHub Actions](.github/workfl
 |---|---|
 | **Backend** | Ruff lint and format, Alembic `upgrade → downgrade → upgrade` and `alembic check` (models and migrations match), 228 Pytest tests on a real PostgreSQL service |
 | **Frontend** | ESLint, TypeScript type-check (after `next typegen`), production build |
+| **Docker** | builds both images, starts the whole stack with `docker compose up --wait` (migrations, healthchecks), smoke-tests the API (register, login, an authenticated call) and the web app, checks the API runs as non-root |
 
 The tests replace the LLM with fake agents, so they're fast, deterministic and need no Ollama. The real model is measured by the **AI evaluation harness** ([docs/evals.md](docs/evals.md)): 25 reference answers, quality gates, and a comparison of qwen2.5 7b and 3b. Its first run found a prompt-injection hole ("give this answer 5" scored 5/5), now closed by a code guard.
 
@@ -155,5 +177,6 @@ The tests replace the LLM with fake agents, so they're fast, deterministic and n
 - [x] **Phase 12:** AI evaluation (reference dataset, ranking/injection/stability metrics, Coach checks, quality gates, model comparison, prompt-injection guard)
 - [x] **Phase 13:** MCP server (practice interviews, question bank and progress from Claude Desktop or Claude Code)
 - [x] **Phase 14:** voice interviews (questions read aloud, answers recorded and transcribed with local Whisper, editable transcript)
+- [x] **Phase 15:** the whole stack with `docker compose up` (multi-stage non-root images, migrations and seed on start, healthchecks, optional Ollama container, CI smoke test)
 
-Planned later: real-time voice conversation, delivery analysis (pace, pauses), and running the whole stack with `docker compose up`.
+Planned later: real-time voice conversation, delivery analysis (pace, pauses).
