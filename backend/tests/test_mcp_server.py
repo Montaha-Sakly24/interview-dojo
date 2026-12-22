@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from dojo.ai.embeddings import get_embedder
 from dojo.ai.interview.engine import InterviewEngine, get_interview_engine
+from dojo.ai.reports import get_report_writer
 from dojo.mcp_server.api import DojoApi
 from dojo.mcp_server.server import build_server
 from dojo.modules.learning.router import now
@@ -22,6 +23,7 @@ from dojo.modules.question_bank.seed import seed_questions
 from tests.conftest import PASSWORD, register
 from tests.fake_agents import FakeInterviewAgents
 from tests.fake_embedder import FakeEmbedder
+from tests.test_reports import FakeReportWriter
 
 pytestmark = pytest.mark.anyio
 
@@ -65,6 +67,8 @@ def recorder(client: TestClient) -> Recorder:
         FakeInterviewAgents(topics=["SQL queries", "Teamwork"]), InMemorySaver()
     )
     client.app.dependency_overrides[get_interview_engine] = lambda: engine
+    writer = FakeReportWriter()  # no LLM in the tests (CI has no Ollama)
+    client.app.dependency_overrides[get_report_writer] = lambda: writer
     return Recorder(client)
 
 
