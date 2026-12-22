@@ -12,6 +12,7 @@ import type {
   Document,
   Interview,
   InterviewMode,
+  InterviewPreset,
   InterviewType,
   JobOffer,
   Language,
@@ -35,6 +36,13 @@ const MODE_HINTS: Record<InterviewMode, string> = {
   realistic: "No feedback until the end, like a real interview.",
   timed: "Realistic, with a countdown for each answer.",
 };
+
+/** A skill match can open this form with its CV, offer and topics already chosen (one use only). */
+function takePreset(): InterviewPreset | null {
+  const raw = sessionStorage.getItem("dojo:interview-preset");
+  sessionStorage.removeItem("dojo:interview-preset");
+  return raw ? (JSON.parse(raw) as InterviewPreset) : null;
+}
 
 type Target = { kind: "offer"; id: string } | { kind: "template"; id: string } | { kind: "general" };
 
@@ -72,6 +80,19 @@ export default function NewInterviewPage() {
         setTemplates(t);
         if (analyzedDocs[0]) setDocumentId(analyzedDocs[0].id);
         if (analyzedOffers[0]) setTarget({ kind: "offer", id: analyzedOffers[0].id });
+        const preset = takePreset();
+        if (preset?.documentId && analyzedDocs.some((doc) => doc.id === preset.documentId)) {
+          setDocumentId(preset.documentId);
+        }
+        if (preset?.jobOfferId && analyzedOffers.some((offer) => offer.id === preset.jobOfferId)) {
+          setTarget({ kind: "offer", id: preset.jobOfferId });
+        }
+        if (preset?.language) setLanguage(preset.language);
+        const topics = (preset?.focusTopics ?? []).slice(0, 8);
+        if (topics.length) {
+          setFocusTopics(topics);
+          setMaxTopics((n) => Math.max(n, topics.length));
+        }
       })
       .catch((e) => setError(e.message));
   }, []);

@@ -136,3 +136,42 @@ export type Progress = {
   best: number | null;
   trend: number | null;
 };
+
+export type SkillLevel = "strong" | "basic" | "partial" | "missing";
+
+export type SkillMatchItem = {
+  skill: string;
+  importance: "required" | "nice_to_have";
+  level: SkillLevel;
+  matched_with: string | null;
+  evidence: string | null;
+};
+
+export type MatchSummary = {
+  id: string;
+  document_id: string;
+  job_offer_id: string;
+  document_name: string;
+  job_title: string;
+  score: number;
+  required_covered: number;
+  required_total: number;
+  stale: boolean;
+  updated_at: string;
+};
+
+export type SkillMatch = MatchSummary & {
+  skills: SkillMatchItem[];
+  summary: string;
+  recommendations: { skill: string; action: string }[];
+  focus_topics: string[];
+  language: Language;
+};
+
+/** Settings handed from another page to the new interview form. */
+export type InterviewPreset = {
+  documentId?: string;
+  jobOfferId?: string;
+  focusTopics?: string[];
+  language?: Language;
+};
