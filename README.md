@@ -9,7 +9,7 @@
 ## How it works
 
 1. **Upload your CV** (PDF, DOCX or TXT) and **paste a job offer**: an LLM extracts your profile and the job's requirements as structured data.
-2. **Start an interview**: the Interviewer plans topics from both and asks one question at a time.
+2. **Configure and start an interview**: pick a job offer or a role template (AI Engineer, Backend, Frontend…), the type (technical, behavioral, HR, situational or mixed), the difficulty, the language (English or French), the mode (practice, realistic or timed) and, optionally, your own topics. The Interviewer plans the rest and asks one question at a time.
 3. **Answer in the chat**: the Evaluator scores each answer from 1 to 5 on four criteria, the Coach gives feedback and tips, and a weak answer triggers a follow-up question.
 4. **Get a final report**: scores per criterion and per topic (computed in code), plus the Coach's summary and next steps.
 5. **Track your progress** over interviews on the dashboard.
@@ -123,7 +123,7 @@ Every pull request and every push to `main` runs [GitHub Actions](.github/workfl
 
 | Job | Checks |
 |---|---|
-| **Backend** | Ruff lint and format, Alembic `upgrade → downgrade → upgrade` and `alembic check` (models and migrations match), 89 Pytest tests on a real PostgreSQL service |
+| **Backend** | Ruff lint and format, Alembic `upgrade → downgrade → upgrade` and `alembic check` (models and migrations match), 106 Pytest tests on a real PostgreSQL service |
 | **Frontend** | ESLint, TypeScript type-check (after `next typegen`), production build |
 
 The tests replace the LLM with fake agents, so they're fast, deterministic and need no Ollama. The real model is checked with manual end-to-end runs.
@@ -138,5 +138,6 @@ The tests replace the LLM with fake agents, so they're fast, deterministic and n
 - [x] **Phase 5:** interview reports (scores per criterion and topic, Coach summary, progress over time)
 - [x] **Phase 6:** frontend (Next.js)
 - [x] **Phase 7:** quality and CI (GitHub Actions: lint, migrations check, tests, frontend build)
+- [x] **Phase 8:** interview configuration (types, difficulty, language, practice/realistic/timed modes, chosen topics, role templates, resume)
 
 Planned later: RAG over a question bank (embeddings + vector search), MCP tools, voice answers, and running the whole stack with `docker compose up`.
