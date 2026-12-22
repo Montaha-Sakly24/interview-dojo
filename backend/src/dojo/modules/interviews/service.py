@@ -7,6 +7,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from dojo.ai.interview.engine import EngineStep, InterviewEngine
+from dojo.ai.interview.templates import TEMPLATES
 from dojo.core.exceptions import ConflictError, InvalidInputError, NotFoundError
 from dojo.modules.documents.service import DocumentService
 from dojo.modules.interviews.models import Interview, InterviewStatus, InterviewTurn
@@ -26,18 +27,35 @@ class InterviewService:
     def start(self, user_id: uuid.UUID, data: InterviewCreate) -> Interview:
         candidate = self._candidate_profile(user_id, data.document_id)
         job = self._job_requirements(user_id, data.job_offer_id)
+        if data.template is not None:
+            template = TEMPLATES.get(data.template)
+            if template is None:
+                raise InvalidInputError(f"Unknown role template: {data.template}.")
+            job = template.as_job()
+        settings = data.settings()
 
         interview = Interview(
             user_id=user_id,
             document_id=data.document_id,
             job_offer_id=data.job_offer_id,
+            template=data.template,
             max_topics=data.max_topics,
+            interview_type=settings.interview_type,
+            difficulty=settings.difficulty,
+            language=settings.language,
+            mode=settings.mode,
+            answer_time_limit=settings.answer_time_limit,
+            focus_topics=settings.focus_topics,
         )
         self.repo.add(interview)  # flush: we need the id as the graph thread id
 
         try:
             step = self.engine.start(
-                str(interview.id), job=job, candidate=candidate, max_topics=data.max_topics
+                str(interview.id),
+                job=job,
+                candidate=candidate,
+                max_topics=data.max_topics,
+                settings=settings,
             )
         except Exception:
             self.db.rollback()  # the LLM failed: don't keep a half-created interview

@@ -11,6 +11,7 @@ from typing import Any, Protocol
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field, field_validator
 
+from dojo.ai.interview.settings import LANGUAGE_NAMES, Language
 from dojo.ai.llm.client import get_chat_model
 from dojo.ai.text import clean_coach_text
 from dojo.core.exceptions import ServiceUnavailableError
@@ -54,7 +55,8 @@ REPORT_PROMPT = ChatPromptTemplate.from_messages(
             "practice interview. Scores are from 1 (poor) to 5 (excellent) and were computed "
             "from the Evaluator's notes: don't change or recompute them. Write to the "
             "candidate directly as 'you', never 'the candidate'. Be specific, honest, "
-            "encouraging and concise. Base everything on the data given.",
+            "encouraging and concise. Base everything on the data given. "
+            "Write everything in {language}{formality}.",
         ),
         (
             "human",
@@ -67,7 +69,11 @@ REPORT_PROMPT = ChatPromptTemplate.from_messages(
 
 class ReportWriter(Protocol):
     def write(
-        self, scores: dict[str, Any], transcript: list[dict[str, Any]], job: dict[str, Any] | None
+        self,
+        scores: dict[str, Any],
+        transcript: list[dict[str, Any]],
+        job: dict[str, Any] | None,
+        language: str = "en",
     ) -> CoachReport: ...
 
 
@@ -76,7 +82,11 @@ class LLMReportWriter:
         self.model = get_chat_model(temperature=0.3)
 
     def write(
-        self, scores: dict[str, Any], transcript: list[dict[str, Any]], job: dict[str, Any] | None
+        self,
+        scores: dict[str, Any],
+        transcript: list[dict[str, Any]],
+        job: dict[str, Any] | None,
+        language: str = "en",
     ) -> CoachReport:
         chain = REPORT_PROMPT | self.model.with_structured_output(CoachReport, method="json_schema")
         try:
@@ -85,6 +95,8 @@ class LLMReportWriter:
                     "job": json.dumps(job, ensure_ascii=False) if job else "General interview.",
                     "scores": json.dumps(scores, ensure_ascii=False),
                     "transcript": _format(transcript),
+                    "language": LANGUAGE_NAMES.get(Language(language), "English"),
+                    "formality": ", addressing the candidate as 'vous'" if language == "fr" else "",
                 }
             )
         except Exception as exc:

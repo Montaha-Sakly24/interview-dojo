@@ -16,9 +16,13 @@ API = "/api/v1"
 class FakeReportWriter:
     def __init__(self) -> None:
         self.received_scores: dict | None = None
+        self.received_job: dict | None = None
+        self.received_language: str | None = None
 
-    def write(self, scores, transcript, job) -> CoachReport:
+    def write(self, scores, transcript, job, language="en") -> CoachReport:
         self.received_scores = scores
+        self.received_job = job
+        self.received_language = language
         return CoachReport(
             summary="You did well overall.",
             strengths=["Clear answers"],
@@ -162,7 +166,7 @@ def test_llm_down_returns_503_and_keeps_no_report(
     interview = run_interview(client, auth_headers, ["A solid answer."], topics=1)
 
     class DownWriter:
-        def write(self, scores, transcript, job):
+        def write(self, scores, transcript, job, language="en"):
             raise ServiceUnavailableError("The AI model is unavailable. Is Ollama running?")
 
     client.app.dependency_overrides[get_report_writer] = DownWriter

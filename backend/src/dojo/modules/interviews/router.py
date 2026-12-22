@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, status
 
 from dojo.ai.interview.engine import InterviewEngine, get_interview_engine
+from dojo.ai.interview.templates import TEMPLATES
 from dojo.core.database import DbSession
 from dojo.modules.auth.dependencies import CurrentUser
 from dojo.modules.interviews.schemas import (
@@ -11,6 +12,7 @@ from dojo.modules.interviews.schemas import (
     InterviewCreate,
     InterviewRead,
     InterviewSummary,
+    RoleTemplateRead,
 )
 from dojo.modules.interviews.service import InterviewService
 from dojo.shared.schemas import Page, Pagination
@@ -25,6 +27,12 @@ def get_interview_service(
 
 
 Service = Annotated[InterviewService, Depends(get_interview_service)]
+
+
+@router.get("/templates", response_model=list[RoleTemplateRead])
+def list_templates(_: CurrentUser) -> list[RoleTemplateRead]:
+    """Ready-made roles to practice for without a job offer."""
+    return [RoleTemplateRead.model_validate(t) for t in TEMPLATES.values()]
 
 
 @router.post("", response_model=InterviewRead, status_code=status.HTTP_201_CREATED)

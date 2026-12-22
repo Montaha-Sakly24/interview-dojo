@@ -87,6 +87,21 @@ The first version created LangGraph's checkpoint tables lazily, on the first int
 
 The graph checkpoint is LangGraph's internal format. After every step the service copies the turns (question, answer, evaluation, feedback) into the `interview_turns` table, which the API and the reports read. The product's data never depends on a library's private storage format.
 
+## Interview settings
+
+An interview is configured by `InterviewSettings` (`ai/interview/settings.py`): type, difficulty, language, mode, an optional time limit and the candidate's own topics. A role template (`ai/interview/templates.py`) can replace the job offer.
+
+| Setting | Where it acts |
+|---|---|
+| Type, difficulty | A short instruction added to the Interviewer's and Evaluator's system prompts (`TYPE_GUIDANCE`, `DIFFICULTY_GUIDANCE`) |
+| Language | Every agent and the report writer write in it (formal "vous" in French) |
+| Chosen topics | Kept as typed and asked first; the Interviewer only plans the missing ones, plus one spare in case it repeats a chosen topic |
+| Role template | Has the same shape as an analyzed job offer, so no agent needs a special case |
+| Mode | **API only**: realistic and timed modes hide scores and feedback until the interview ends. The graph still evaluates every answer, so the report is the same in every mode |
+| Time limit | Enforced by the browser, which sends what was typed when time runs out. It's a practice aid, not an exam guarantee |
+
+The settings are stored in their own columns (not a JSON blob) so the history can later be filtered by type or difficulty. They also live in the graph state; checkpoints saved before settings existed load with the defaults.
+
 ## Reports
 
 `POST /interviews/{id}/report` builds the final report of a completed interview in two parts:

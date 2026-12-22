@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { ProgressChart } from "@/components/progress-chart";
 import { ButtonLink, Card, Empty, ErrorBox, PageHeader, Spinner, StatusBadge } from "@/components/ui";
 import { api } from "@/lib/api";
-import { formatDate } from "@/lib/format";
+import { DIFFICULTY_LABELS, MODE_LABELS, TYPE_LABELS, formatDate } from "@/lib/format";
 import type { InterviewSummary, Page, Progress } from "@/lib/types";
 
 export default function DashboardPage() {
@@ -35,6 +35,7 @@ export default function DashboardPage() {
         !error && <Spinner className="size-6 text-slate-400" />
       ) : (
         <div className="space-y-6">
+          <ResumeBanner interviews={interviews} />
           <div className="grid gap-4 sm:grid-cols-3">
             <Stat label="Average score" value={progress.average} />
             <Stat label="Best score" value={progress.best} />
@@ -61,10 +62,18 @@ export default function DashboardPage() {
                         {iv.topics.slice(0, 2).join(" · ") || "Interview"}
                         {iv.topics.length > 2 && ` +${iv.topics.length - 2}`}
                       </Link>
-                      <p className="text-xs text-slate-500">{formatDate(iv.created_at)}</p>
+                      <p className="text-xs text-slate-500">
+                        {formatDate(iv.created_at)} · {TYPE_LABELS[iv.interview_type]} ·{" "}
+                        {DIFFICULTY_LABELS[iv.difficulty]} · {MODE_LABELS[iv.mode]}
+                      </p>
                     </div>
                     <div className="flex items-center gap-3">
                       <StatusBadge status={iv.status} />
+                      {iv.status === "in_progress" && (
+                        <Link href={`/interviews/${iv.id}`} className="text-sm text-indigo-600 hover:underline">
+                          Resume
+                        </Link>
+                      )}
                       {iv.status === "completed" && (
                         <Link href={`/interviews/${iv.id}/report`} className="text-sm text-indigo-600 hover:underline">
                           Report
@@ -91,5 +100,22 @@ function Stat({ label, value, signed }: { label: string; value: number | null; s
       <p className="text-xs text-slate-500">{label}</p>
       <p className="mt-1 text-2xl font-semibold tabular-nums text-slate-900">{text}</p>
     </Card>
+  );
+}
+
+/** Interviews are saved after every answer: an unfinished one can be picked up any time. */
+function ResumeBanner({ interviews }: { interviews: InterviewSummary[] }) {
+  const unfinished = interviews.find((iv) => iv.status === "in_progress");
+  if (!unfinished) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-sky-50 p-4 ring-1 ring-sky-200">
+      <div>
+        <p className="font-medium text-sky-900">You have an unfinished interview</p>
+        <p className="text-sm text-sky-800">
+          {unfinished.topics.slice(0, 2).join(" · ")} · started {formatDate(unfinished.created_at)}
+        </p>
+      </div>
+      <ButtonLink href={`/interviews/${unfinished.id}`}>Resume</ButtonLink>
+    </div>
   );
 }

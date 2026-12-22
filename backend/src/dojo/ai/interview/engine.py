@@ -18,6 +18,7 @@ from sqlalchemy.engine import make_url
 
 from dojo.ai.interview.agents import InterviewAgents, LLMInterviewAgents
 from dojo.ai.interview.graph import build_interview_graph
+from dojo.ai.interview.settings import InterviewSettings
 from dojo.ai.interview.state import Turn
 from dojo.core.config import get_settings
 
@@ -46,8 +47,14 @@ class InterviewEngine:
         job: dict[str, Any] | None,
         candidate: dict[str, Any] | None,
         max_topics: int,
+        settings: InterviewSettings | None = None,
     ) -> EngineStep:
-        state = {"job": job, "candidate": candidate, "max_topics": max_topics}
+        state = {
+            "job": job,
+            "candidate": candidate,
+            "max_topics": max_topics,
+            "settings": (settings or InterviewSettings()).model_dump(mode="json"),
+        }
         return self._step(self.graph.invoke(state, self._config(thread_id)))
 
     def answer(self, thread_id: str, answer: str) -> EngineStep:
