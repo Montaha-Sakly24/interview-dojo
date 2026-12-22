@@ -144,13 +144,13 @@ def normalize(skill: str) -> str:
     return ALIASES.get(text, text)
 
 
-def _alternatives(skill: str) -> list[str]:
+def alternatives(skill: str) -> list[str]:
     """'Python or Java' → both count; 'Docker/Kubernetes' too."""
     parts = re.split(r"\s+or\s+|\s*/\s*(?!cd\b)|\s*\|\s*", skill, flags=re.I)
     return [part for part in parts if normalize(part)]  # raw: _all_of still needs the commas
 
 
-def _all_of(skill: str) -> list[str]:
+def all_of(skill: str) -> list[str]:
     """'LLMs and prompt engineering' → both are needed."""
     parts = re.split(r"\s+and\s+|\s*&\s*|\s*,\s*", skill, flags=re.I)
     return [p for p in (normalize(part) for part in parts) if p]
@@ -161,7 +161,7 @@ def _forms(skill: str) -> set[str]:
     return {skill, *(short for short, long in ALIASES.items() if long == skill)}
 
 
-def _mentions(text: str, skill: str) -> bool:
+def mentions(text: str, skill: str) -> bool:
     return any(
         re.search(rf"(?<![a-z0-9]){re.escape(form)}(?![a-z0-9])", text) for form in _forms(skill)
     )
@@ -234,7 +234,7 @@ class _Profile:
 
 def _match_one(skill: str, importance: Importance, profile: _Profile) -> SkillMatch:
     best = SkillMatch(skill=skill, importance=importance, level="missing")
-    for alt in _alternatives(skill):
+    for alt in alternatives(skill):
         found = _match_all_of(alt, profile) or _match_inside(normalize(alt), profile)
         if found and LEVEL_VALUE[found[0]] > LEVEL_VALUE[best.level]:
             best = SkillMatch(skill, importance, *found)
@@ -245,7 +245,7 @@ Found = tuple[Level, str | None, str | None]  # level, matched_with, evidence
 
 
 def _match_all_of(alt: str, profile: _Profile) -> Found | None:
-    parts = _all_of(alt)
+    parts = all_of(alt)
     if len(parts) <= 1:
         return _match_single(normalize(alt), profile)
     results = [_match_single(part, profile) for part in parts]
@@ -262,13 +262,13 @@ def _match_single(alt: str, profile: _Profile) -> Found | None:
     accepted = {alt, *CATEGORIES.get(alt, set())}  # the skill or a specific kind of it
     listed_as = next((profile.listed[n] for n in profile.listed if n in accepted), None)
     used_in = next(
-        (exp for exp, text in profile.experiences if any(_mentions(text, a) for a in accepted)),
+        (exp for exp, text in profile.experiences if any(mentions(text, a) for a in accepted)),
         None,
     )
     evidence = used_in.get("title") if used_in else None
     if listed_as:
         return ("strong" if used_in else "basic", listed_as, evidence)
-    if used_in or any(_mentions(profile.headline, a) for a in accepted):
+    if used_in or any(mentions(profile.headline, a) for a in accepted):
         return ("basic", None, evidence)
     related = next((orig for norm, orig in profile.listed.items() if _related(alt, norm)), None)
     return ("partial", related, None) if related else None
@@ -279,11 +279,11 @@ def _match_inside(alt: str, profile: _Profile) -> Found | None:
     if " " not in alt:
         return None
     for norm, original in profile.listed.items():
-        if _mentions(alt, norm):
+        if mentions(alt, norm):
             return ("partial", original, None)
     for term in VOCABULARY:
-        if _mentions(alt, term):
-            used_in = next((e for e, text in profile.experiences if _mentions(text, term)), None)
+        if mentions(alt, term):
+            used_in = next((e for e, text in profile.experiences if mentions(text, term)), None)
             if used_in:
                 return ("partial", None, used_in.get("title"))
     return None
