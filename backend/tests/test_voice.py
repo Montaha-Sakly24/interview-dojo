@@ -62,6 +62,7 @@ def test_transcribes_the_answer_without_submitting_it(
         "text": transcriber.text,
         "language": "fr",
         "duration": 7.5,
+        "delivery": None,  # the fake gives no word timestamps
     }
     call = transcriber.calls[0]
     assert call["audio"] == AUDIO
@@ -160,7 +161,26 @@ class StubModel:
         if self.error:
             raise self.error
         self.kwargs = kwargs
-        segments = iter([SimpleNamespace(text=" An index is "), SimpleNamespace(text="a B-tree. ")])
+        w = SimpleNamespace
+        segments = iter(
+            [
+                w(
+                    text=" An index is ",
+                    words=[
+                        w(word=" An", start=0.0, end=0.3),
+                        w(word=" index", start=0.4, end=0.8),
+                        w(word=" is", start=0.9, end=1.0),
+                    ],
+                ),
+                w(
+                    text="a B-tree. ",
+                    words=[
+                        w(word=" a", start=3.5, end=3.6),
+                        w(word=" B-tree.", start=3.7, end=4.2),
+                    ],
+                ),
+            ]
+        )
         return segments, SimpleNamespace(duration=self.duration, language="en")
 
 
@@ -174,7 +194,10 @@ def test_whisper_joins_segments_and_passes_the_hints() -> None:
     model = StubModel()
     result = whisper_with(model).transcribe(b"audio", language="en", context="What is an index?")
 
-    assert result == Transcription(text="An index is a B-tree.", language="en", duration=6.0)
+    assert (result.text, result.language, result.duration) == ("An index is a B-tree.", "en", 6.0)
+    assert result.delivery.words == 5
+    assert result.delivery.long_pauses == 1  # 1.0 s -> 3.5 s
+    assert model.kwargs["word_timestamps"] is True
     assert model.kwargs["language"] == "en"
     assert model.kwargs["initial_prompt"] == "What is an index?"
     assert model.kwargs["vad_filter"] is True
