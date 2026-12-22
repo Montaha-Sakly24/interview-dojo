@@ -92,7 +92,8 @@ jobs:
         run: npm run lint
 
       - name: Type-check
-        run: npx tsc --noEmit
+        # Route types (LayoutProps...) are generated, not committed: create them first.
+        run: npm run typecheck
 
       - name: Build
         run: npm run build

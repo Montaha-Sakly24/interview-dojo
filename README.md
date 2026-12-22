@@ -113,6 +113,7 @@ uv run ruff check .
 
 cd ../frontend
 npm run lint
+npm run typecheck
 npm run build
 ```
 
@@ -123,7 +124,7 @@ Every pull request and every push to `main` runs [GitHub Actions](.github/workfl
 | Job | Checks |
 |---|---|
 | **Backend** | Ruff lint and format, Alembic `upgrade → downgrade → upgrade` and `alembic check` (models and migrations match), 89 Pytest tests on a real PostgreSQL service |
-| **Frontend** | ESLint, TypeScript type-check, production build |
+| **Frontend** | ESLint, TypeScript type-check (after `next typegen`), production build |
 
 The tests replace the LLM with fake agents, so they're fast, deterministic and need no Ollama. The real model is checked with manual end-to-end runs.
 
