@@ -114,6 +114,12 @@ class InterviewRead(InterviewSummary):
         return self.turns[-1]
 
 
+class TranscriptionRead(BaseModel):
+    text: str = Field(description="What was said: review it, then submit it as the answer")
+    language: str
+    duration: float = Field(description="Seconds of audio")
+
+
 class RoleTemplateRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
