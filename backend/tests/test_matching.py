@@ -159,3 +159,42 @@ def test_advice_drops_greetings_and_falls_back_to_facts() -> None:
     assert fallback_summary(match, "fr") == (
         "Votre profil couvre 4 des 5 compétences requises (63 %). À travailler en priorité : CI/CD."
     )
+
+
+def test_examples_in_parentheses_prove_the_skill() -> None:
+    # A real offer and CV that scored 25% before: the details in parentheses were ignored.
+    candidate = {
+        "skills": ["FastAPI", "PostgreSQL", "Docker", "GitHub Actions", "Pytest", "Redis"],
+        "experiences": [
+            {
+                "title": "Backend Developer",
+                "summary": "Built FastAPI services and PostgreSQL schemas",
+            },
+        ],
+    }
+    job = {
+        "required_skills": [
+            "3+ years of backend development in Python (FastAPI or Django)",
+            "PostgreSQL (schema design, indexing, query optimization, transactions)",
+            "Docker and CI/CD (GitHub Actions)",
+            "Experience with Kubernetes and message queues (Kafka or RabbitMQ)",
+        ],
+    }
+    result = {s.skill.split(" (")[0]: s.level for s in match_profile(candidate, job).skills}
+
+    assert result == {
+        "3+ years of backend development in Python": "strong",  # FastAPI listed and used
+        "PostgreSQL": "strong",
+        "Docker and CI/CD": "basic",  # both listed, GitHub Actions is a CI/CD tool
+        "Experience with Kubernetes and message queues": "partial",  # Docker is related
+    }
+
+
+def test_examples_split_on_or_and_commas() -> None:
+    from dojo.modules.matches.matching import alternatives, examples
+
+    assert examples("message queues (e.g. Kafka or RabbitMQ)") == (
+        "message queue",
+        ["kafka", "rabbitmq"],
+    )
+    assert alternatives("Python (FastAPI / Django) or Go") == ["Python (FastAPI / Django)", "Go"]
