@@ -46,6 +46,8 @@ def _ensure_database_exists(url: str) -> None:
 def engine() -> Iterator[Engine]:
     _ensure_database_exists(TEST_DATABASE_URL)
     engine = create_engine(TEST_DATABASE_URL)
+    with engine.begin() as conn:  # the question bank's vector column needs pgvector
+        conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     yield engine

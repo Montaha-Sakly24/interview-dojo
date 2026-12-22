@@ -7,6 +7,7 @@ The evaluation depends on the answer text, so tests can drive every branch:
 """
 
 from dojo.ai.interview.agents import InterviewContext
+from dojo.ai.interview.references import ReferenceQuestion
 from dojo.ai.interview.schemas import Evaluation, Feedback, InterviewPlan, Question, Scores
 from dojo.ai.interview.state import Turn
 from dojo.core.exceptions import ServiceUnavailableError
@@ -18,6 +19,7 @@ class FakeInterviewAgents:
         self.fail = fail
         self.contexts: list[InterviewContext] = []
         self.plan_counts: list[int] = []
+        self.references: list[list[ReferenceQuestion]] = []  # what each ask() was shown
 
     def plan(self, ctx: InterviewContext, count: int) -> InterviewPlan:
         if self.fail:
@@ -27,8 +29,14 @@ class FakeInterviewAgents:
         return InterviewPlan(topics=self.topics[:count])
 
     def ask(
-        self, ctx: InterviewContext, topic: str, transcript: list[Turn], follow_up_on: Turn | None
+        self,
+        ctx: InterviewContext,
+        topic: str,
+        transcript: list[Turn],
+        follow_up_on: Turn | None,
+        references: list[ReferenceQuestion] | None = None,
     ) -> Question:
+        self.references.append(references or [])
         prefix = "Follow-up" if follow_up_on else "Question"
         return Question(question=f"{prefix} about {topic}?")
 
