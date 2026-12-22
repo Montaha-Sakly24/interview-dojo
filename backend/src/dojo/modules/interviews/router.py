@@ -59,15 +59,19 @@ def transcribe_answer(
     user: CurrentUser,
     service: Service,
     transcriber: Annotated[Transcriber, Depends(get_transcriber)],
+    replace: bool = False,
 ) -> TranscriptionRead:
     """Voice answers: turn a recording of the answer to the current question into text.
 
     The text is returned, not submitted: the candidate checks it (and fixes a
     misheard word) before sending it to `/answers`. The audio is not stored.
+    `replace=true` discards earlier recordings of this answer (for the delivery measures).
     """
     data = audio.file.read(MAX_AUDIO_BYTES + 1)
     return TranscriptionRead.model_validate(
-        service.transcribe(user.id, interview_id, data, audio.content_type, transcriber),
+        service.transcribe(
+            user.id, interview_id, data, audio.content_type, transcriber, replace=replace
+        ),
         from_attributes=True,
     )
 

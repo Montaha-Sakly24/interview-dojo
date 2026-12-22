@@ -4,6 +4,7 @@ from statistics import mean
 
 from sqlalchemy.orm import Session
 
+from dojo.ai.delivery import DeliveryStats, summarize_delivery
 from dojo.ai.interview.templates import TEMPLATES
 from dojo.ai.reports import ReportWriter
 from dojo.core.exceptions import ConflictError, NotFoundError
@@ -64,6 +65,7 @@ class ReportService:
             strengths=coach.strengths,
             improvements=coach.improvements,
             next_steps=coach.next_steps,
+            delivery=_delivery(interview.turns),
         )
         self.repo.add(report)
         self.db.commit()
@@ -102,3 +104,10 @@ class ReportService:
             return None
         offer = self.db.get(JobOffer, job_offer_id)
         return {"title": offer.title, **(offer.requirements or {})} if offer else None
+
+
+def _delivery(turns: list) -> dict | None:
+    """Merge the delivery of the spoken answers (None if all were typed)."""
+    spoken = [DeliveryStats.model_validate(t.delivery) for t in turns if t.delivery]
+    summary = summarize_delivery(spoken)
+    return asdict(summary) if summary else None

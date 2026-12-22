@@ -33,3 +33,5 @@ class Report(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     strengths: Mapped[list[str]] = mapped_column(JSONB)
     improvements: Mapped[list[str]] = mapped_column(JSONB)
     next_steps: Mapped[list[str]] = mapped_column(JSONB)
+    # "How you spoke": only when some answers were given by voice (ai/delivery.py).
+    delivery: Mapped[dict[str, Any] | None] = mapped_column(JSONB)

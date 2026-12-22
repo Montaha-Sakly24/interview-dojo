@@ -1,13 +1,25 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class TopicScoreRead(BaseModel):
     topic: str
     score: float
     questions: int
+
+
+class DeliveryRead(BaseModel):
+    """How the candidate spoke (voice answers only), measured in code."""
+
+    answers: int = Field(description="Answers given by voice")
+    wpm: float | None = Field(description="Words per minute")
+    fillers_per_minute: float | None
+    top_fillers: list[str]
+    long_pauses: int = Field(description="Silences of 2 s or more")
+    longest_pause: float
+    observations: list[str]
 
 
 class ReportRead(BaseModel):
@@ -24,6 +36,7 @@ class ReportRead(BaseModel):
     strengths: list[str]
     improvements: list[str]
     next_steps: list[str]
+    delivery: DeliveryRead | None = None
     created_at: datetime
 
 

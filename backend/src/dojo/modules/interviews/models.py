@@ -74,6 +74,8 @@ class InterviewTurn(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # Skills this question exercises (learning/tagging.py). None: not tagged yet
     # (turns saved before tagging existed are tagged when progress is computed).
     skills: Mapped[list[str] | None] = mapped_column(JSONB)
+    # Voice answers: raw delivery counts (pace, pauses, fillers), see ai/delivery.py.
+    delivery: Mapped[dict | None] = mapped_column(JSONB)
     answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     interview: Mapped[Interview] = relationship(back_populates="turns")

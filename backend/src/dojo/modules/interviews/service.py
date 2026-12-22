@@ -6,6 +6,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from dojo.ai.delivery import DeliveryStats
 from dojo.ai.interview.engine import EngineStep, InterviewEngine
 from dojo.ai.interview.templates import TEMPLATES
 from dojo.ai.speech import MAX_AUDIO_BYTES, Transcriber, Transcription
@@ -98,8 +99,15 @@ class InterviewService:
         audio: bytes,
         content_type: str | None,
         transcriber: Transcriber,
+        *,
+        replace: bool = False,
     ) -> Transcription:
-        """Transcribe a voice answer to the current question (nothing is saved)."""
+        """Transcribe a voice answer to the current question.
+
+        The answer itself is not saved (the candidate reviews the text first); only the
+        delivery counts are kept on the turn, added to those of earlier recordings of
+        the same answer, or replacing them when the candidate records again.
+        """
         if len(audio) > MAX_AUDIO_BYTES:
             raise PayloadTooLargeError("The recording is larger than 10 MB.")
         # Browsers record audio/webm (Chrome, Edge, Firefox) or audio/mp4 (Safari).
@@ -120,7 +128,20 @@ class InterviewService:
         )
         if not result.text:
             raise InvalidInputError("No speech was detected. Check your microphone and try again.")
-        return result
+
+        # Transcription took seconds: lock the row only now, and check the question
+        # is still the one waiting for an answer.
+        interview = self._get(user_id, interview_id, lock=True)
+        turn = interview.turns[-1]
+        if turn.position != current.position or turn.answer is not None:
+            raise ConflictError("This question was already answered. Reload the interview.")
+        delivery = result.delivery
+        if delivery is not None and turn.delivery and not replace:
+            delivery = DeliveryStats.model_validate(turn.delivery).merge(delivery)
+        if delivery is not None or replace:
+            turn.delivery = delivery.model_dump() if delivery else None
+        self.db.commit()
+        return result.model_copy(update={"delivery": delivery})
 
     def cancel(self, user_id: uuid.UUID, interview_id: uuid.UUID) -> Interview:
         interview = self._get(user_id, interview_id, lock=True)
