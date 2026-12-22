@@ -102,6 +102,26 @@ An interview is configured by `InterviewSettings` (`ai/interview/settings.py`): 
 
 The settings are stored in their own columns (not a JSON blob) so the history can later be filtered by type or difficulty. They also live in the graph state; checkpoints saved before settings existed load with the defaults.
 
+## Skill matching
+
+`POST /matches` compares an analyzed CV with an analyzed job offer. It works like the reports: **the numbers come from code, the words from the LLM.**
+
+1. `modules/matches/matching.py` (pure functions, no DB or LLM) gives each skill of the offer a level:
+
+   | Level | Rule | Value |
+   |---|---|---|
+   | strong | listed in the CV **and** used in an experience | 1.0 |
+   | basic | listed only, or only mentioned in an experience or the headline | 0.7 |
+   | partial | a related skill (MySQL for PostgreSQL), part of an "X and Y" requirement, or a known skill inside a longer phrase ("evaluation of RAG systems") | 0.4 |
+   | missing | no trace | 0 |
+
+   The score is the weighted average (required skills count twice), from 0 to 100.
+2. Before comparing, skill names are normalized: case, punctuation, plurals (with exceptions such as Kubernetes or Redis), aliases (JS → JavaScript, LLMs → large language model) and filler words ("experience with", "another"). A specific tool proves its category (Qdrant proves "vector databases", PostgreSQL proves "SQL"). "Python or Java" accepts either one; "LLMs and prompt engineering" needs both.
+3. The Career Advisor (`ai/matching.py`) receives the computed match and writes only the summary, a preparation plan and interview topics. Validators remove greetings and cap the length. If nothing is left, a summary is built from the numbers.
+4. There is one match per CV and offer pair, and analyzing again replaces it. The match stores the `analyzed_at` of both inputs, so it is shown as outdated once either is analyzed again.
+
+"Practice these topics" opens the new interview form with the CV, the offer, the language and the advisor's topics already chosen (handed over through `sessionStorage`, used once).
+
 ## Reports
 
 `POST /interviews/{id}/report` builds the final report of a completed interview in two parts:
