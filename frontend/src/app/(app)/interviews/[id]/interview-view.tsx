@@ -7,7 +7,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, ButtonLink, ErrorBox, ScoreBadge, Spinner, StatusBadge } from "@/components/ui";
 import { ApiError, api, json } from "@/lib/api";
 import { DIFFICULTY_LABELS, LANGUAGE_LABELS, MODE_LABELS, TYPE_LABELS } from "@/lib/format";
-import { CRITERIA, type Interview, type Turn } from "@/lib/types";
+import { CRITERIA, type Interview, type Transcription, type Turn } from "@/lib/types";
+import { MAX_RECORDING_SECONDS, formatSeconds, useRecorder, useSpeech, useVoicePreference } from "@/lib/voice";
 
 export function InterviewView() {
   const { id } = useParams<{ id: string }>();
@@ -18,6 +19,12 @@ export function InterviewView() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"report" | "cancel" | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
+  const [voiceOn, setVoiceOn] = useVoicePreference();
+  const speech = useSpeech(interview?.language ?? "en");
+  const recorder = useRecorder();
+  const [transcribing, setTranscribing] = useState(false);
+  const spoken = useRef<number | null>(null); // position of the last question read aloud
+  const limit = useRef<ReturnType<typeof setTimeout> | null>(null); // stops a recording at 5 minutes
 
   useEffect(() => {
     api<Interview>(`/interviews/${id}`)
@@ -29,6 +36,47 @@ export function InterviewView() {
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [interview?.turns.length, pendingAnswer]);
+
+  // Voice mode: read each new question aloud (after the feedback, in practice mode).
+  useEffect(() => {
+    const question = interview?.current_question;
+    if (!voiceOn || !question || pendingAnswer || spoken.current === question.position) return;
+    spoken.current = question.position;
+    const previous = interview.turns.filter((t) => t.answer !== null).at(-1);
+    const feedback = interview.mode === "practice" ? previous?.feedback?.feedback : undefined;
+    speech.speak(feedback ? `${feedback} ${question.question}` : question.question);
+  }, [interview, pendingAnswer, voiceOn, speech]);
+
+  const finishRecording = useCallback(async () => {
+    if (limit.current) clearTimeout(limit.current);
+    const blob = await recorder.stop();
+    if (!blob.size) return;
+    setTranscribing(true);
+    setError(null);
+    try {
+      const form = new FormData();
+      form.append("audio", blob, blob.type.includes("mp4") ? "answer.mp4" : "answer.webm");
+      const result = await api<Transcription>(`/interviews/${id}/transcribe`, { method: "POST", body: form });
+      // Added to what is already in the box: the candidate can record in several parts.
+      setAnswer((prev) => (prev.trim() ? `${prev.trim()} ${result.text}` : result.text));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setTranscribing(false);
+    }
+  }, [id, recorder]);
+
+  async function startRecording() {
+    speech.stop();
+    setError(null);
+    try {
+      await recorder.start();
+      // The API refuses answers longer than 5 minutes: stop just before.
+      limit.current = setTimeout(finishRecording, MAX_RECORDING_SECONDS * 1000);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
 
   const submit = useCallback(async (force = false) => {
     const question = interview?.current_question;
@@ -101,9 +149,24 @@ export function InterviewView() {
           <TopicProgress interview={interview} />
         </div>
         {interview.status === "in_progress" && (
-          <Button variant="secondary" onClick={cancel} loading={busy === "cancel"} disabled={!!pendingAnswer}>
-            Stop interview
-          </Button>
+          <div className="flex gap-2">
+            {speech.supported && recorder.supported && (
+              <Button
+                variant="secondary"
+                aria-pressed={voiceOn}
+                onClick={() => {
+                  if (voiceOn) speech.stop();
+                  else spoken.current = null; // read the current question now
+                  setVoiceOn(!voiceOn);
+                }}
+              >
+                {voiceOn ? "🔊 Voice on" : "🔈 Voice off"}
+              </Button>
+            )}
+            <Button variant="secondary" onClick={cancel} loading={busy === "cancel"} disabled={!!pendingAnswer}>
+              Stop interview
+            </Button>
+          </div>
         )}
       </div>
 
@@ -115,6 +178,7 @@ export function InterviewView() {
             // current_question is a copy of the last turn in the JSON: compare positions, not objects.
             pendingAnswer={turn.position === current?.position ? pendingAnswer : null}
             liveFeedback={liveFeedback}
+            onSpeak={speech.supported ? () => speech.speak(turn.question) : undefined}
           />
         ))}
       </ol>
@@ -146,14 +210,48 @@ export function InterviewView() {
               rows={5}
               maxLength={5000}
               autoFocus
-              placeholder="Type your answer as you would say it in the interview…"
+              placeholder={
+                recorder.supported
+                  ? "Type your answer, or record it with the microphone…"
+                  : "Type your answer as you would say it in the interview…"
+              }
               className="block w-full resize-y border-0 p-0 text-slate-900 placeholder:text-slate-400 focus:ring-0 focus:outline-none"
             />
-            <div className="mt-3 flex items-center justify-between">
-              <span className="text-xs text-slate-400">{answer.length}/5000 · Ctrl+Enter to send</span>
-              <Button onClick={() => submit()} disabled={!answer.trim()}>
-                Send answer
-              </Button>
+            {recorder.state === "recording" && (
+              <p className="mt-2 flex items-center gap-2 text-sm text-rose-700" role="status">
+                <span className="size-2.5 animate-pulse rounded-full bg-rose-600" />
+                Recording {formatSeconds(recorder.seconds)} / {formatSeconds(MAX_RECORDING_SECONDS)}: answer
+                out loud, then press Stop.
+              </p>
+            )}
+            {transcribing && (
+              <p className="mt-2 flex items-center gap-2 text-sm text-slate-500" role="status">
+                <Spinner /> Transcribing your answer…
+              </p>
+            )}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-slate-400">
+                {answer.length}/5000 · Ctrl+Enter to send
+                {recorder.supported && " · check the transcription before sending"}
+              </span>
+              <div className="flex gap-2">
+                {recorder.supported &&
+                  (recorder.state === "recording" ? (
+                    <Button variant="secondary" onClick={finishRecording}>
+                      ■ Stop
+                    </Button>
+                  ) : (
+                    <Button variant="secondary" onClick={startRecording} loading={transcribing}>
+                      🎤 {answer.trim() ? "Record more" : "Record answer"}
+                    </Button>
+                  ))}
+                <Button
+                  onClick={() => submit()}
+                  disabled={!answer.trim() || recorder.state === "recording" || transcribing}
+                >
+                  Send answer
+                </Button>
+              </div>
             </div>
           </div>
         )}
@@ -211,10 +309,12 @@ function TurnBlock({
   turn,
   pendingAnswer,
   liveFeedback,
+  onSpeak,
 }: {
   turn: Turn;
   pendingAnswer: string | null;
   liveFeedback: boolean;
+  onSpeak?: () => void;
 }) {
   const answer = turn.answer ?? pendingAnswer;
   return (
@@ -226,6 +326,16 @@ function TurnBlock({
           <p className="mb-1 text-xs text-slate-400">
             Interviewer · {turn.topic}
             {turn.is_follow_up && <span className="ml-1 rounded bg-amber-50 px-1.5 text-amber-700">follow-up</span>}
+            {onSpeak && (
+              <button
+                onClick={onSpeak}
+                className="ml-2 text-slate-400 hover:text-indigo-600"
+                aria-label="Read the question aloud"
+                title="Read aloud"
+              >
+                🔊
+              </button>
+            )}
           </p>
           <p className="whitespace-pre-line text-slate-800">{turn.question}</p>
           {turn.skills?.length > 0 && (

@@ -1,10 +1,11 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, UploadFile, status
 
 from dojo.ai.interview.engine import InterviewEngine, get_interview_engine
 from dojo.ai.interview.templates import TEMPLATES
+from dojo.ai.speech import MAX_AUDIO_BYTES, Transcriber, get_transcriber
 from dojo.core.database import DbSession
 from dojo.modules.auth.dependencies import CurrentUser
 from dojo.modules.interviews.schemas import (
@@ -13,6 +14,7 @@ from dojo.modules.interviews.schemas import (
     InterviewRead,
     InterviewSummary,
     RoleTemplateRead,
+    TranscriptionRead,
 )
 from dojo.modules.interviews.service import InterviewService
 from dojo.shared.schemas import Page, Pagination
@@ -48,6 +50,26 @@ def answer_question(
     """Answer the current question. Returns its evaluation, the coach's feedback,
     and the next question, or a completed interview."""
     return InterviewRead.model_validate(service.answer(user.id, interview_id, data))
+
+
+@router.post("/{interview_id}/transcribe", response_model=TranscriptionRead)
+def transcribe_answer(
+    interview_id: uuid.UUID,
+    audio: UploadFile,
+    user: CurrentUser,
+    service: Service,
+    transcriber: Annotated[Transcriber, Depends(get_transcriber)],
+) -> TranscriptionRead:
+    """Voice answers: turn a recording of the answer to the current question into text.
+
+    The text is returned, not submitted: the candidate checks it (and fixes a
+    misheard word) before sending it to `/answers`. The audio is not stored.
+    """
+    data = audio.file.read(MAX_AUDIO_BYTES + 1)
+    return TranscriptionRead.model_validate(
+        service.transcribe(user.id, interview_id, data, audio.content_type, transcriber),
+        from_attributes=True,
+    )
 
 
 @router.get("", response_model=Page[InterviewSummary])

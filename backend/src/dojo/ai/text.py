@@ -22,6 +22,9 @@ def clean_coach_text(text: str) -> str:
     """Remove "[Name]"-style placeholders and trailing sentences that announce a list."""
     # Placeholders like "[Candidate's Name]", with the space before them.
     text = re.sub(r",?\s*\[[^\]]*\]", "", text)
+    # Field names echoed from the prompt: "Here are some tips: `tips`" (seen live, and
+    # read aloud in voice interviews). Removing them lets the announcement go too.
+    text = re.sub(r"\s*`[a-z_]+`", "", text)
     sentences = re.split(r"(?<=[.!?:])\s+", text.strip())
     while len(sentences) > 1 and (
         sentences[-1].endswith(":") or _ANNOUNCEMENT.match(sentences[-1])

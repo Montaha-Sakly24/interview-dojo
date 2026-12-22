@@ -8,7 +8,14 @@ from sqlalchemy.orm import Session
 
 from dojo.ai.interview.engine import EngineStep, InterviewEngine
 from dojo.ai.interview.templates import TEMPLATES
-from dojo.core.exceptions import ConflictError, InvalidInputError, NotFoundError
+from dojo.ai.speech import MAX_AUDIO_BYTES, Transcriber, Transcription
+from dojo.core.exceptions import (
+    ConflictError,
+    InvalidInputError,
+    NotFoundError,
+    PayloadTooLargeError,
+    UnsupportedMediaTypeError,
+)
 from dojo.modules.documents.service import DocumentService
 from dojo.modules.interviews.models import Interview, InterviewStatus, InterviewTurn
 from dojo.modules.interviews.repository import InterviewRepository
@@ -83,6 +90,37 @@ class InterviewService:
         self._apply(interview, step)
         self.db.commit()
         return interview
+
+    def transcribe(
+        self,
+        user_id: uuid.UUID,
+        interview_id: uuid.UUID,
+        audio: bytes,
+        content_type: str | None,
+        transcriber: Transcriber,
+    ) -> Transcription:
+        """Transcribe a voice answer to the current question (nothing is saved)."""
+        if len(audio) > MAX_AUDIO_BYTES:
+            raise PayloadTooLargeError("The recording is larger than 10 MB.")
+        # Browsers record audio/webm (Chrome, Edge, Firefox) or audio/mp4 (Safari).
+        if not content_type or not content_type.startswith(("audio/", "video/webm")):
+            raise UnsupportedMediaTypeError("Send an audio recording.")
+        if not audio:
+            raise InvalidInputError("The recording is empty.")
+
+        interview = self._get(user_id, interview_id)
+        if interview.status != InterviewStatus.IN_PROGRESS:
+            raise ConflictError(f"This interview is {interview.status}.")
+        current = interview.turns[-1] if interview.turns else None
+        if current is None or current.answer is not None:
+            raise ConflictError("No question is waiting for an answer.")
+
+        result = transcriber.transcribe(
+            audio, language=interview.language, context=current.question
+        )
+        if not result.text:
+            raise InvalidInputError("No speech was detected. Check your microphone and try again.")
+        return result
 
     def cancel(self, user_id: uuid.UUID, interview_id: uuid.UUID) -> Interview:
         interview = self._get(user_id, interview_id, lock=True)

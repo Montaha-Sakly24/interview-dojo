@@ -75,6 +75,8 @@ export type Turn = {
   answered_at: string | null;
 };
 
+export type Transcription = { text: string; language: Language; duration: number };
+
 export type InterviewStatus = "in_progress" | "completed" | "cancelled";
 
 export type InterviewType = "mixed" | "technical" | "behavioral" | "hr" | "situational";

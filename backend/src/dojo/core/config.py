@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     # every question (python -m dojo.modules.question_bank.seed --reembed).
     ollama_embedding_model: str = "nomic-embed-text"
 
+    # Speech-to-text for voice interviews (faster-whisper, runs locally on CPU).
+    whisper_model: str = "small"
+
     # Create LangGraph's checkpoint tables at startup (disabled in unit tests).
     setup_checkpointer_on_startup: bool = True
 
