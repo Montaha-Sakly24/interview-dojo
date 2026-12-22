@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { Button, Card, ErrorBox, PageHeader, Spinner } from "@/components/ui";
 import { api, json } from "@/lib/api";
 import { DIFFICULTY_LABELS, LANGUAGE_LABELS, MODE_LABELS, TYPE_LABELS } from "@/lib/format";
+import { setVoicePreference, useVoicePreference } from "@/lib/voice";
 import type {
   Difficulty,
   Document,
@@ -29,6 +30,12 @@ const TYPE_HINTS: Record<InterviewType, string> = {
   behavioral: "Past situations, answered with the STAR method.",
   hr: "Motivation, career goals, strengths and weaknesses.",
   situational: "“What would you do if…” scenarios.",
+};
+
+const ANSWER_FORMATS = { text: "Typed", voice: "Voice" } as const;
+const ANSWER_FORMAT_HINTS = {
+  text: "You type your answers.",
+  voice: "Questions are read aloud and you answer with your microphone. Your answer is transcribed (Whisper, on the server) and you can correct it before sending. The audio is not stored.",
 };
 
 const MODE_HINTS: Record<InterviewMode, string> = {
@@ -60,6 +67,9 @@ export default function NewInterviewPage() {
   const [difficulty, setDifficulty] = useState<Difficulty>("intermediate");
   const [language, setLanguage] = useState<Language>("en");
   const [mode, setMode] = useState<InterviewMode>("practice");
+  const [voicePreferred] = useVoicePreference();
+  const [answerFormat, setAnswerFormat] = useState<keyof typeof ANSWER_FORMATS | null>(null);
+  const format = answerFormat ?? (voicePreferred ? "voice" : "text"); // last choice on this device
   const [timeLimit, setTimeLimit] = useState(180);
   const [maxTopics, setMaxTopics] = useState(3);
   const [topicInput, setTopicInput] = useState("");
@@ -127,6 +137,7 @@ export default function NewInterviewPage() {
           focus_topics: focusTopics,
         }),
       );
+      setVoicePreference(format === "voice");
       router.push(`/interviews/${interview.id}`);
     } catch (e) {
       setError((e as Error).message);
@@ -279,10 +290,17 @@ export default function NewInterviewPage() {
           )}
 
           <Choice label="Language" value={language} options={LANGUAGE_LABELS} onChange={setLanguage} hint="Questions, feedback and report." />
+          <Choice
+            label="Answers"
+            value={format}
+            options={ANSWER_FORMATS}
+            onChange={setAnswerFormat}
+            hint={ANSWER_FORMAT_HINTS[format]}
+          />
 
           <ErrorBox error={error} />
           <Button type="submit" loading={starting} className="w-full">
-            {starting ? "Planning your interview…" : "Start the interview"}
+            {starting ? "Planning your interview…" : format === "voice" ? "Start the voice interview" : "Start the interview"}
           </Button>
         </Card>
       </form>
