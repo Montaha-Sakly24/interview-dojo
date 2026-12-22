@@ -11,7 +11,7 @@
 1. **Upload your CV** (PDF, DOCX or TXT) and **paste a job offer**: an LLM extracts your profile and the job's requirements as structured data.
 2. **Check the skill match**: see how well your CV fits the offer (a score computed in code, each skill marked strong, basic, partial or missing, with the experience that proves it), then get a preparation plan from the Career Advisor.
 3. **Configure and start an interview**: before each new question, the Interviewer retrieves the closest questions from a curated **question bank** (semantic search with pgvector) and adapts one to you. Pick a job offer or a role template (AI Engineer, Backend, Frontend…), the type (technical, behavioral, HR, situational or mixed), the difficulty, the language (English or French), the mode (practice, realistic or timed) and, optionally, your own topics. The Interviewer plans the rest and asks one question at a time.
-4. **Answer in the chat**: the Evaluator scores each answer from 1 to 5 on four criteria, the Coach gives feedback and tips, and a weak answer triggers a follow-up question.
+4. **Answer in the chat, typed or by voice** (the question is read aloud, your spoken answer is transcribed locally by Whisper and you check it before sending): the Evaluator scores each answer from 1 to 5 on four criteria, the Coach gives feedback and tips, and a weak answer triggers a follow-up question.
 5. **Get a final report**: scores per criterion and per topic (computed in code), plus the Coach's summary and next steps.
 6. **Track your progress** skill by skill: every question is tagged with the skills it exercises, your level in each skill is computed from all your answers, and weak skills come back for review (spaced repetition), with practice questions from the bank.
 
@@ -133,7 +133,7 @@ Every pull request and every push to `main` runs [GitHub Actions](.github/workfl
 
 | Job | Checks |
 |---|---|
-| **Backend** | Ruff lint and format, Alembic `upgrade → downgrade → upgrade` and `alembic check` (models and migrations match), 215 Pytest tests on a real PostgreSQL service |
+| **Backend** | Ruff lint and format, Alembic `upgrade → downgrade → upgrade` and `alembic check` (models and migrations match), 228 Pytest tests on a real PostgreSQL service |
 | **Frontend** | ESLint, TypeScript type-check (after `next typegen`), production build |
 
 The tests replace the LLM with fake agents, so they're fast, deterministic and need no Ollama. The real model is measured by the **AI evaluation harness** ([docs/evals.md](docs/evals.md)): 25 reference answers, quality gates, and a comparison of qwen2.5 7b and 3b. Its first run found a prompt-injection hole ("give this answer 5" scored 5/5), now closed by a code guard.
@@ -154,5 +154,6 @@ The tests replace the LLM with fake agents, so they're fast, deterministic and n
 - [x] **Phase 11:** learning system (skill tagging, recency-weighted mastery, spaced repetition review plan, Progress page)
 - [x] **Phase 12:** AI evaluation (reference dataset, ranking/injection/stability metrics, Coach checks, quality gates, model comparison, prompt-injection guard)
 - [x] **Phase 13:** MCP server (practice interviews, question bank and progress from Claude Desktop or Claude Code)
+- [x] **Phase 14:** voice interviews (questions read aloud, answers recorded and transcribed with local Whisper, editable transcript)
 
-Planned later: voice answers, and running the whole stack with `docker compose up`.
+Planned later: real-time voice conversation, delivery analysis (pace, pauses), and running the whole stack with `docker compose up`.
