@@ -72,10 +72,21 @@ export type Turn = {
   evaluation: Evaluation | null;
   feedback: { feedback: string; tips: string[] } | null;
   skills: string[];
+  delivery: TurnDelivery | null;
   answered_at: string | null;
 };
 
-export type Transcription = { text: string; language: Language; duration: number };
+export type TurnDelivery = {
+  words: number;
+  speaking_seconds: number;
+  wpm: number | null;
+  filler_count: number;
+  fillers_per_minute: number | null;
+  long_pauses: number;
+  longest_pause: number;
+};
+
+export type Transcription = { text: string; language: Language; duration: number; delivery: TurnDelivery | null };
 
 export type InterviewStatus = "in_progress" | "completed" | "cancelled";
 
@@ -125,7 +136,18 @@ export type Report = {
   strengths: string[];
   improvements: string[];
   next_steps: string[];
+  delivery: DeliverySummary | null;
   created_at: string;
+};
+
+export type DeliverySummary = {
+  answers: number;
+  wpm: number | null;
+  fillers_per_minute: number | null;
+  top_fillers: string[];
+  long_pauses: number;
+  longest_pause: number;
+  observations: string[];
 };
 
 export type Progress = {

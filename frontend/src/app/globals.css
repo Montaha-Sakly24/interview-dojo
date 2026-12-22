@@ -3,3 +3,16 @@
 @theme inline {
   --font-sans: var(--font-geist-sans);
 }
+
+/* AI recruiter avatar (video room) */
+@keyframes talk {
+  from { transform: scaleY(0.35); }
+  to { transform: scaleY(1); }
+}
+@keyframes blink {
+  0%, 94%, 100% { transform: scaleY(1); }
+  97% { transform: scaleY(0.1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-ping, .animate-bounce, [class*="animate-[talk"], [class*="animate-[blink"] { animation: none !important; }
+}

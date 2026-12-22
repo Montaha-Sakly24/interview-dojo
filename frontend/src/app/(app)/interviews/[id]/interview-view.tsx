@@ -163,6 +163,11 @@ export function InterviewView() {
                 {voiceOn ? "🔊 Voice on" : "🔈 Voice off"}
               </Button>
             )}
+            {recorder.supported && (
+              <ButtonLink href={`/interviews/${id}/room`} variant="secondary">
+                🎥 Video room
+              </ButtonLink>
+            )}
             <Button variant="secondary" onClick={cancel} loading={busy === "cancel"} disabled={!!pendingAnswer}>
               Stop interview
             </Button>
