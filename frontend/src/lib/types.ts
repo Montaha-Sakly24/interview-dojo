@@ -71,6 +71,7 @@ export type Turn = {
   answer: string | null;
   evaluation: Evaluation | null;
   feedback: { feedback: string; tips: string[] } | null;
+  skills: string[];
   answered_at: string | null;
 };
 
@@ -174,4 +175,46 @@ export type InterviewPreset = {
   jobOfferId?: string;
   focusTopics?: string[];
   language?: Language;
+  difficulty?: Difficulty;
+};
+
+export type MasteryLevel = "weak" | "developing" | "strong";
+
+export type SkillProgress = {
+  key: string;
+  name: string;
+  mastery: number;
+  level: MasteryLevel;
+  answers: number;
+  confident: boolean;
+  trend: "up" | "down" | "flat" | null;
+  history: number[];
+  last_practiced: string;
+  next_review: string;
+  due: boolean;
+};
+
+export type LearningProgress = {
+  answered: number;
+  skills: SkillProgress[];
+  criteria: { name: string; mastery: number; level: MasteryLevel }[];
+  due: number;
+  next_review_at: string | null;
+};
+
+export type BankQuestion = {
+  id: string;
+  text: string;
+  category: string;
+  difficulty: Difficulty;
+  skills: string[];
+  roles: string[];
+  key_points: string[];
+};
+
+export type ReviewPlan = {
+  items: { skill: SkillProgress; questions: BankQuestion[] }[];
+  focus_topics: string[];
+  difficulty: Difficulty;
+  next_review_at: string | null;
 };

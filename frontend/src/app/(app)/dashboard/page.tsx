@@ -7,11 +7,12 @@ import { ProgressChart } from "@/components/progress-chart";
 import { ButtonLink, Card, Empty, ErrorBox, PageHeader, Spinner, StatusBadge } from "@/components/ui";
 import { api } from "@/lib/api";
 import { DIFFICULTY_LABELS, MODE_LABELS, TYPE_LABELS, formatDate } from "@/lib/format";
-import type { InterviewSummary, Page, Progress } from "@/lib/types";
+import type { InterviewSummary, LearningProgress, Page, Progress } from "@/lib/types";
 
 export default function DashboardPage() {
   const [interviews, setInterviews] = useState<InterviewSummary[] | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
+  const [learning, setLearning] = useState<LearningProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -21,6 +22,10 @@ export default function DashboardPage() {
         setProgress(prog);
       })
       .catch((e) => setError(e.message));
+    // Optional: the dashboard still works if this fails.
+    api<LearningProgress>("/learning/progress")
+      .then(setLearning)
+      .catch(() => setLearning(null));
   }, []);
 
   return (
@@ -36,6 +41,7 @@ export default function DashboardPage() {
       ) : (
         <div className="space-y-6">
           <ResumeBanner interviews={interviews} />
+          {learning && learning.due > 0 && <ReviewBanner learning={learning} />}
           <div className="grid gap-4 sm:grid-cols-3">
             <Stat label="Average score" value={progress.average} />
             <Stat label="Best score" value={progress.best} />
@@ -116,6 +122,21 @@ function ResumeBanner({ interviews }: { interviews: InterviewSummary[] }) {
         </p>
       </div>
       <ButtonLink href={`/interviews/${unfinished.id}`}>Resume</ButtonLink>
+    </div>
+  );
+}
+
+function ReviewBanner({ learning }: { learning: LearningProgress }) {
+  const due = learning.skills.filter((s) => s.due).map((s) => s.name);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-indigo-50 px-4 py-3 ring-1 ring-indigo-200">
+      <div className="min-w-0">
+        <p className="font-medium text-indigo-900">
+          {learning.due} {learning.due === 1 ? "skill is" : "skills are"} due for review
+        </p>
+        <p className="truncate text-sm text-indigo-700">{due.slice(0, 4).join(" · ")}</p>
+      </div>
+      <ButtonLink href="/progress">Review</ButtonLink>
     </div>
   );
 }

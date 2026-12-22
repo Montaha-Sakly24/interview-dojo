@@ -88,6 +88,7 @@ export default function NewInterviewPage() {
           setTarget({ kind: "offer", id: preset.jobOfferId });
         }
         if (preset?.language) setLanguage(preset.language);
+        if (preset?.difficulty) setDifficulty(preset.difficulty);
         const topics = (preset?.focusTopics ?? []).slice(0, 8);
         if (topics.length) {
           setFocusTopics(topics);

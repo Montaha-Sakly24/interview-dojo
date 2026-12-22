@@ -12,6 +12,7 @@ const NAV = [
   { href: "/documents", label: "My CVs" },
   { href: "/job-offers", label: "Job offers" },
   { href: "/matches", label: "Skill match" },
+  { href: "/progress", label: "Progress" },
   { href: "/interviews/new", label: "New interview" },
 ];
 
