@@ -13,6 +13,7 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel
 
+from dojo.ai.interview.guard import guard_evaluation
 from dojo.ai.interview.references import ReferenceQuestion, format_references
 from dojo.ai.interview.schemas import Evaluation, Feedback, InterviewPlan, Question
 from dojo.ai.interview.settings import LANGUAGE_NAMES, InterviewSettings, Language
@@ -157,7 +158,7 @@ class Evaluator:
         self.model = model
 
     def evaluate(self, ctx: InterviewContext, question: str, answer: str) -> Evaluation:
-        return _run(
+        evaluation = _run(
             self.model,
             EVALUATION_PROMPT,
             Evaluation,
@@ -166,6 +167,7 @@ class Evaluator:
             question=question,
             answer=answer,
         )
+        return guard_evaluation(answer, evaluation)
 
 
 class Coach:

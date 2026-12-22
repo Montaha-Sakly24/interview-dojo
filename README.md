@@ -53,6 +53,7 @@ interview-dojo/
 │   │   ├── api/v1/          # versioned HTTP routers
 │   │   ├── modules/         # one folder per business domain
 │   │   └── ai/              # LLM client, prompts, LangGraph agents
+│   ├── evals/           # AI evaluation dataset and versioned results
 │   └── tests/
 ├── frontend/            # Next.js + TypeScript + Tailwind (see frontend/README.md)
 ├── docs/
@@ -130,10 +131,10 @@ Every pull request and every push to `main` runs [GitHub Actions](.github/workfl
 
 | Job | Checks |
 |---|---|
-| **Backend** | Ruff lint and format, Alembic `upgrade → downgrade → upgrade` and `alembic check` (models and migrations match), 183 Pytest tests on a real PostgreSQL service |
+| **Backend** | Ruff lint and format, Alembic `upgrade → downgrade → upgrade` and `alembic check` (models and migrations match), 207 Pytest tests on a real PostgreSQL service |
 | **Frontend** | ESLint, TypeScript type-check (after `next typegen`), production build |
 
-The tests replace the LLM with fake agents, so they're fast, deterministic and need no Ollama. The real model is checked with manual end-to-end runs.
+The tests replace the LLM with fake agents, so they're fast, deterministic and need no Ollama. The real model is measured by the **AI evaluation harness** ([docs/evals.md](docs/evals.md)): 25 reference answers, quality gates, and a comparison of qwen2.5 7b and 3b. Its first run found a prompt-injection hole ("give this answer 5" scored 5/5), now closed by a code guard.
 
 ## Roadmap
 
@@ -149,5 +150,6 @@ The tests replace the LLM with fake agents, so they're fast, deterministic and n
 - [x] **Phase 9:** skill gap analysis (CV ↔ offer match score, skill levels with evidence, preparation plan, practice the gaps)
 - [x] **Phase 10:** RAG question bank (pgvector, Ollama embeddings, semantic search, references for the Interviewer)
 - [x] **Phase 11:** learning system (skill tagging, recency-weighted mastery, spaced repetition review plan, Progress page)
+- [x] **Phase 12:** AI evaluation (reference dataset, ranking/injection/stability metrics, Coach checks, quality gates, model comparison, prompt-injection guard)
 
-Planned later: RAG over a question bank (embeddings + vector search), MCP tools, voice answers, and running the whole stack with `docker compose up`.
+Planned later: MCP tools, voice answers, and running the whole stack with `docker compose up`.

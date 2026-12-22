@@ -65,7 +65,9 @@ class Feedback(BaseModel):
     feedback: str = Field(
         description="Two or three complete, encouraging sentences. Put advice in tips, not here."
     )
-    tips: list[str] = Field(description="1 to 3 concrete, specific ways to improve this answer")
+    tips: list[str] = Field(
+        description="1 to 3 concrete ways to improve this answer, each one sentence (max 25 words)"
+    )
 
     @field_validator("feedback")
     @classmethod
