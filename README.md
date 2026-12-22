@@ -1,10 +1,60 @@
 # Interview Dojo
 
-> An AI-powered interview simulator. Several specialized LLM agents work together to run a realistic interview, evaluate your answers and coach you.
+> An AI-powered interview simulator. Specialized LLM agents run a realistic interview, score your answers, coach you, and track your progress skill by skill. Everything runs locally: no API key, no data leaves your machine.
 
 [![CI](https://github.com/Montaha-Sakly24/interview-dojo/actions/workflows/ci.yml/badge.svg)](https://github.com/Montaha-Sakly24/interview-dojo/actions/workflows/ci.yml)
+![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![LangGraph](https://img.shields.io/badge/LangGraph-multi--agent-1C3C3C)
+![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
+![PostgreSQL + pgvector](https://img.shields.io/badge/PostgreSQL-pgvector-4169E1?logo=postgresql&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-compose-2496ED?logo=docker&logoColor=white)
 
-**Status:** working end to end (backend, AI agents, web app, CI). See the [roadmap](#roadmap) for what comes next.
+<p align="center">
+  <img src="docs/images/video-room.gif" alt="The video interview room: the AI recruiter asks a question out loud, the candidate answers, the transcript is reviewed and sent" width="820">
+  <br><em>The video interview room: the AI recruiter asks out loud, you answer hands-free, the agents score and follow up.</em>
+</p>
+
+## Highlights
+
+- **Multi-agent interview** (LangGraph): an Interviewer plans and asks, an Evaluator scores 4 criteria, a Coach gives feedback, and a weak answer triggers a follow-up. The graph pauses for each answer and resumes from a PostgreSQL checkpoint.
+- **Grounded in you**: your CV and the job offer are analyzed into structured data; the skill match is **computed in code**, and questions are adapted from a curated bank retrieved by **semantic search (pgvector RAG)**.
+- **Typed, voice or video**: answers transcribed locally by **Whisper**, a hands-free video room with silence detection, and delivery metrics (pace, pauses, filler words) measured from word timestamps.
+- **Measured, not guessed**: an **AI evaluation harness** (25 reference answers, quality gates) caught a prompt-injection hole, now closed by a code guard. Rule throughout: *numbers from code, words from the LLM*.
+- **Learning loop**: every question is tagged with skills; your level per skill feeds **spaced repetition**.
+- **Usable from AI assistants** through an **MCP server**, and the whole stack starts with **`docker compose up`**. 238 backend tests and 3 CI jobs.
+
+## Screenshots
+
+| | |
+|---|---|
+| <img src="docs/images/skill-match.png" alt="Skill match between a CV and a job offer"> | <img src="docs/images/interview.png" alt="Practice interview with scores and coach feedback"> |
+| **Skill match**: CV vs. job offer, computed in code, with the proof for each skill | **Practice interview**: scores on 4 criteria and the Coach's tips after each answer |
+| <img src="docs/images/report.png" alt="Final interview report"> | <img src="docs/images/progress.png" alt="Progress by skill over time"> |
+| **Report**: scores per criterion and topic, summary and next steps | **Progress**: level per skill across interviews, skills due for review |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Browser["Browser (Next.js 16)"]
+        UI[Web app]
+        MEDIA[Camera + mic<br/>video stays local]
+    end
+    MCP[MCP server<br/>Claude Desktop / Code] -->|REST| API
+    UI -->|REST + JWT| API[FastAPI<br/>router · service · repository]
+    MEDIA -->|answer audio only| API
+    API --> ENGINE[LangGraph engine<br/>Interviewer · Evaluator · Coach]
+    API --> ADVISOR[CV / offer analyzer<br/>Career Advisor]
+    API --> WHISPER[faster-whisper<br/>local transcription]
+    ENGINE --> LLM[Ollama<br/>qwen2.5:7b]
+    ADVISOR --> LLM
+    ENGINE -->|RAG: similar questions| DB
+    API --> DB[(PostgreSQL<br/>pgvector · checkpoints)]
+    ENGINE -->|checkpoints| DB
+```
+
+Layered modules (router → service → repository), domain errors mapped to one JSON error shape, Alembic migrations checked in CI. Details: **[docs/architecture.md](docs/architecture.md)**.
 
 ## How it works
 
@@ -155,7 +205,7 @@ Every pull request and every push to `main` runs [GitHub Actions](.github/workfl
 
 | Job | Checks |
 |---|---|
-| **Backend** | Ruff lint and format, Alembic `upgrade → downgrade → upgrade` and `alembic check` (models and migrations match), 235 Pytest tests on a real PostgreSQL service |
+| **Backend** | Ruff lint and format, Alembic `upgrade → downgrade → upgrade` and `alembic check` (models and migrations match), 238 Pytest tests on a real PostgreSQL service |
 | **Frontend** | ESLint, TypeScript type-check (after `next typegen`), production build |
 | **Docker** | builds both images, starts the whole stack with `docker compose up --wait` (migrations, healthchecks), smoke-tests the API (register, login, an authenticated call) and the web app, checks the API runs as non-root |
 
