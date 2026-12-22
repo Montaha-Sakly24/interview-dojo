@@ -100,6 +100,27 @@ The graph checkpoint is LangGraph's internal format. After every step the servic
 
 Autogenerate compares the models with the database. LangGraph's checkpoint tables aren't in our models, so the first `reports` migration contained `DROP TABLE checkpoints...`. In production that would have deleted every interview in progress. `alembic/env.py` now has an `include_object` hook that ignores tables our models don't define, and a test guards it.
 
+## Frontend
+
+The Next.js app is a thin client: every rule (auth, ownership, validation, scoring) lives in the API, so the UI can't bypass it.
+
+- `lib/api.ts` adds the bearer token, refreshes it once on a 401 (one shared refresh for concurrent requests), and maps the API's error body to an `ApiError`.
+- The `(app)` route group shares a layout that guards every signed-in page.
+- Agent calls take 10-30 s, so the UI shows the answer immediately with a "the Evaluator is scoring…" state, and puts the text back if the call fails.
+- Next.js 16 with Cache Components: pages are prerendered as static shells. Hooks that read the URL (`useParams`, `usePathname`) sit inside `<Suspense>`, and layouts always render their children so Next can validate every route.
+
+## Testing strategy
+
+| Layer | How it's tested |
+|---|---|
+| Pure logic (scoring, text clean-up, topic cleaning, file detection) | Unit tests, no DB |
+| API (auth, ownership, status codes, error paths) | FastAPI `TestClient` on a real PostgreSQL test database; each test runs in a transaction that is rolled back |
+| LangGraph engine | Real graph with **fake agents** and an in-memory checkpointer: routing, follow-ups, pause/resume, retry after a failure |
+| LLM quality | Manual end-to-end runs with Ollama on a real CV; every issue found became a validator and a test |
+| Migrations | CI runs upgrade, downgrade and `alembic check` on every PR |
+
+Depending on `Protocol`s (`DocumentAnalyzer`, `InterviewAgents`, `ReportWriter`) instead of concrete LLM classes is what makes the fakes possible: FastAPI's dependency overrides swap them in tests.
+
 ## Security
 
 - Passwords: Argon2. Auth: JWT access (30 min) + refresh (7 days) tokens with a `type` claim.
