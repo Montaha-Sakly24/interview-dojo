@@ -2,7 +2,17 @@
 
 > An AI-powered interview simulator. Several specialized LLM agents work together to run a realistic interview, evaluate your answers and coach you.
 
-**Status:** in active development. See the [roadmap](#roadmap).
+[![CI](https://github.com/Montaha-Sakly24/interview-dojo/actions/workflows/ci.yml/badge.svg)](https://github.com/Montaha-Sakly24/interview-dojo/actions/workflows/ci.yml)
+
+**Status:** working end to end (backend, AI agents, web app, CI). See the [roadmap](#roadmap) for what comes next.
+
+## How it works
+
+1. **Upload your CV** (PDF, DOCX or TXT) and **paste a job offer**: an LLM extracts your profile and the job's requirements as structured data.
+2. **Start an interview**: the Interviewer plans topics from both and asks one question at a time.
+3. **Answer in the chat**: the Evaluator scores each answer from 1 to 5 on four criteria, the Coach gives feedback and tips, and a weak answer triggers a follow-up question.
+4. **Get a final report**: scores per criterion and per topic (computed in code), plus the Coach's summary and next steps.
+5. **Track your progress** over interviews on the dashboard.
 
 ## Concept
 
@@ -26,7 +36,7 @@ See **[docs/architecture.md](docs/architecture.md)** for the agent graph, the pa
 | Database | PostgreSQL, SQLAlchemy 2, Alembic |
 | Auth | JWT + Argon2 |
 | AI | LangGraph, LangChain, Ollama (`qwen2.5:7b`) |
-| Frontend | Next.js + TypeScript |
+| Frontend | Next.js 16, TypeScript, Tailwind CSS |
 | Tooling | uv, Ruff, Pytest, Docker, GitHub Actions |
 
 ## Project structure
@@ -103,8 +113,20 @@ uv run ruff check .
 
 cd ../frontend
 npm run lint
+npm run typecheck
 npm run build
 ```
+
+## Quality and CI
+
+Every pull request and every push to `main` runs [GitHub Actions](.github/workflows/ci.yml):
+
+| Job | Checks |
+|---|---|
+| **Backend** | Ruff lint and format, Alembic `upgrade → downgrade → upgrade` and `alembic check` (models and migrations match), 89 Pytest tests on a real PostgreSQL service |
+| **Frontend** | ESLint, TypeScript type-check (after `next typegen`), production build |
+
+The tests replace the LLM with fake agents, so they're fast, deterministic and need no Ollama. The real model is checked with manual end-to-end runs.
 
 ## Roadmap
 
@@ -115,6 +137,6 @@ npm run build
 - [x] **Phase 4:** AI interview engine (LangGraph: Interviewer, Evaluator and Coach agents, interrupt/resume, adaptive follow-ups)
 - [x] **Phase 5:** interview reports (scores per criterion and topic, Coach summary, progress over time)
 - [x] **Phase 6:** frontend (Next.js)
-- [ ] **Phase 7:** quality and CI (tests, GitHub Actions, documentation)
+- [x] **Phase 7:** quality and CI (GitHub Actions: lint, migrations check, tests, frontend build)
 
-Planned later: RAG over a question bank (embeddings + vector search), MCP tools, interview history and progress tracking.
+Planned later: RAG over a question bank (embeddings + vector search), MCP tools, voice answers, and running the whole stack with `docker compose up`.
