@@ -4,6 +4,7 @@ from statistics import mean
 
 from sqlalchemy.orm import Session
 
+from dojo.ai.interview.templates import TEMPLATES
 from dojo.ai.reports import ReportWriter
 from dojo.core.exceptions import ConflictError, NotFoundError
 from dojo.modules.interviews.models import InterviewStatus
@@ -40,7 +41,11 @@ class ReportService:
         ]
         scores = summarize_scores(turns)
         job = self._job(interview.job_offer_id)
-        coach = writer.write(asdict(scores), turns, job)  # LLM call before touching the DB
+        if job is None and interview.template in TEMPLATES:
+            job = TEMPLATES[interview.template].as_job()
+        coach = writer.write(
+            asdict(scores), turns, job, language=interview.language
+        )  # LLM call before touching the DB
 
         existing = self.repo.get_for_interview(user_id, interview_id)
         if existing is not None:  # regenerate: replace the old report

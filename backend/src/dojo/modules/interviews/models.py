@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -33,6 +33,17 @@ class Interview(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     status: Mapped[str] = mapped_column(String(20), default=InterviewStatus.IN_PROGRESS)
     max_topics: Mapped[int]
+
+    # Settings (ai/interview/settings.py). Columns, not one JSON blob, so the
+    # history can be filtered by type, difficulty or mode.
+    interview_type: Mapped[str] = mapped_column(String(20), server_default="mixed")
+    difficulty: Mapped[str] = mapped_column(String(20), server_default="intermediate")
+    language: Mapped[str] = mapped_column(String(5), server_default="en")
+    mode: Mapped[str] = mapped_column(String(20), server_default="practice")
+    answer_time_limit: Mapped[int | None]
+    focus_topics: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    template: Mapped[str | None] = mapped_column(String(50))
+
     topics: Mapped[list[str]] = mapped_column(JSONB, default=list)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
