@@ -97,3 +97,39 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  docker:
+    name: Docker stack (build, start, smoke test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the images
+        run: docker compose build
+
+      - name: Start the stack
+        # --wait returns once every service is healthy: the API ran its migrations,
+        # the web app answers. No Ollama here: seeding must fail without blocking.
+        run: docker compose up -d --wait --wait-timeout 180
+
+      - name: Smoke test
+        run: |
+          set -eux
+          curl -fsS http://localhost:8000/api/v1/health
+          curl -fsS -X POST http://localhost:8000/api/v1/auth/register \
+            -H "Content-Type: application/json" \
+            -d '{"email":"ci@example.com","password":"ci-pass-123","full_name":"CI"}'
+          token=$(curl -fsS -X POST http://localhost:8000/api/v1/auth/login \
+            -d "username=ci@example.com&password=ci-pass-123" | jq -r .access_token)
+          curl -fsS http://localhost:8000/api/v1/interviews/templates -H "Authorization: Bearer $token" | jq -e 'length > 0'
+          curl -fsS http://localhost:3000/login | grep -q "Interview Dojo"
+          docker compose logs backend | grep -q "question bank not seeded"
+          docker compose exec -T backend id -u | grep -qx 1000   # not root
+
+      - name: Logs
+        if: failure()
+        run: docker compose logs
+
+      - name: Stop
+        if: always()
+        run: docker compose down -v

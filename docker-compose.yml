@@ -1,9 +1,18 @@
+# The whole Interview Dojo stack:   docker compose up --build
+#   web  http://localhost:3000      api  http://localhost:8000/docs
+#
+# The LLM runs in Ollama. By default the stack uses the Ollama installed on your
+# machine (fastest: it can use your GPU). To run Ollama in Docker too:
+#   OLLAMA_BASE_URL=http://ollama:11434 docker compose --profile ollama up --build
+
+name: interview-dojo
+
 services:
   db:
     image: pgvector/pgvector:pg17
     environment:
       POSTGRES_USER: dojo
-      POSTGRES_PASSWORD: dojo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dojo}
       POSTGRES_DB: dojo
     ports:
       - "5433:5432"  # 5433 on the host, to avoid clashing with a local PostgreSQL
@@ -14,21 +23,70 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    restart: unless-stopped
 
   backend:
     build: ./backend
-    env_file: ./backend/.env
+    env_file:
+      - path: ./backend/.env  # optional: your local overrides
+        required: false
     environment:
-      DATABASE_URL: postgresql+psycopg://dojo:dojo@db:5432/dojo
-      # Ollama runs on the host machine, not in Docker.
-      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      DATABASE_URL: postgresql+psycopg://dojo:${POSTGRES_PASSWORD:-dojo}@db:5432/dojo
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-only-secret-change-me-in-production-0123456789}
+      CORS_ORIGINS: '["http://localhost:3000"]'
     ports:
       - "8000:8000"
+    volumes:
+      - whisper-models:/home/dojo/.cache/huggingface  # downloaded once, on the first voice answer
     depends_on:
       db:
         condition: service_healthy
     extra_hosts:
-      - "host.docker.internal:host-gateway"
+      - "host.docker.internal:host-gateway"  # reach the host's Ollama on Linux too
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # The browser calls the API, so this is the host's address, not "backend".
+        NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/login"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # --- optional: Ollama in Docker (--profile ollama) ------------------------
+  ollama:
+    image: ollama/ollama:latest
+    profiles: [ollama]
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  ollama-pull:  # downloads the two models once, then exits
+    image: ollama/ollama:latest
+    profiles: [ollama]
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["sh", "-c", "ollama pull qwen2.5:7b && ollama pull nomic-embed-text"]
+    depends_on:
+      ollama:
+        condition: service_healthy
 
 volumes:
   pgdata:
+  whisper-models:
+  ollama-models:
