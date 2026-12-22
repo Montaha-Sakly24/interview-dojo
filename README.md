@@ -29,6 +29,8 @@ Outside the interview, a **Career Advisor** turns the computed CV ↔ offer skil
 
 The LLM runs **locally with [Ollama](https://ollama.com)**, so no API key is needed and no data leaves the machine.
 
+Interview Dojo can also be used from an AI assistant through its **[MCP server](docs/mcp.md)**.
+
 See **[docs/architecture.md](docs/architecture.md)** for the agent graph, the pause/resume mechanism and the design decisions.
 
 ## Tech stack
@@ -131,7 +133,7 @@ Every pull request and every push to `main` runs [GitHub Actions](.github/workfl
 
 | Job | Checks |
 |---|---|
-| **Backend** | Ruff lint and format, Alembic `upgrade → downgrade → upgrade` and `alembic check` (models and migrations match), 207 Pytest tests on a real PostgreSQL service |
+| **Backend** | Ruff lint and format, Alembic `upgrade → downgrade → upgrade` and `alembic check` (models and migrations match), 215 Pytest tests on a real PostgreSQL service |
 | **Frontend** | ESLint, TypeScript type-check (after `next typegen`), production build |
 
 The tests replace the LLM with fake agents, so they're fast, deterministic and need no Ollama. The real model is measured by the **AI evaluation harness** ([docs/evals.md](docs/evals.md)): 25 reference answers, quality gates, and a comparison of qwen2.5 7b and 3b. Its first run found a prompt-injection hole ("give this answer 5" scored 5/5), now closed by a code guard.
@@ -151,5 +153,6 @@ The tests replace the LLM with fake agents, so they're fast, deterministic and n
 - [x] **Phase 10:** RAG question bank (pgvector, Ollama embeddings, semantic search, references for the Interviewer)
 - [x] **Phase 11:** learning system (skill tagging, recency-weighted mastery, spaced repetition review plan, Progress page)
 - [x] **Phase 12:** AI evaluation (reference dataset, ranking/injection/stability metrics, Coach checks, quality gates, model comparison, prompt-injection guard)
+- [x] **Phase 13:** MCP server (practice interviews, question bank and progress from Claude Desktop or Claude Code)
 
-Planned later: MCP tools, voice answers, and running the whole stack with `docker compose up`.
+Planned later: voice answers, and running the whole stack with `docker compose up`.
