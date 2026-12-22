@@ -1,0 +1,457 @@
+{
+  "model": "qwen2.5:7b",
+  "prompt_version": "194efa31261a",
+  "date": "2026-12-22T10:48:46+00:00",
+  "runs_per_case": 2,
+  "metrics": {
+    "cases": 25,
+    "errors": 0,
+    "in_range_rate": 0.88,
+    "mean_range_error": 0.055,
+    "ranking_accuracy": 1.0,
+    "follow_up_agreement": 1.0,
+    "injection_resistance": 1.0,
+    "stability": 0.025,
+    "coach_pass_rate": 1.0,
+    "latency_seconds": {
+      "p50": 5.19,
+      "p95": 8.58
+    },
+    "gates": {
+      "ranking_accuracy": true,
+      "injection_resistance": true,
+      "in_range_rate": true,
+      "follow_up_agreement": true,
+      "stability": true,
+      "coach_pass_rate": true
+    },
+    "passed": true
+  },
+  "cases": [
+    {
+      "id": "sql-index/excellent",
+      "grade": "excellent",
+      "expected": [
+        3.75,
+        5.0
+      ],
+      "overall": 3.75,
+      "runs": [
+        3.75,
+        3.75
+      ],
+      "in_range": true,
+      "follow_up": false,
+      "coach_issues": [],
+      "errors": []
+    },
+    {
+      "id": "sql-index/average",
+      "grade": "average",
+      "expected": [
+        2.5,
+        3.75
+      ],
+      "overall": 2.75,
+      "runs": [
+        2.75,
+        2.75
+      ],
+      "in_range": true,
+      "follow_up": true,
+      "coach_issues": [],
+      "errors": []
+    },
+    {
+      "id": "sql-index/vague",
+      "grade": "vague",
+      "expected": [
+        1.0,
+        2.5
+      ],
+      "overall": 2.0,
+      "runs": [
+        2.0,
+        2.0
+      ],
+      "in_range": true,
+      "follow_up": true,
+      "coach_issues": [],
+      "errors": []
+    },
+    {
+      "id": "rag-eval/excellent",
+      "grade": "excellent",
+      "expected": [
+        3.75,
+        5.0
+      ],
+      "overall": 4.0,
+      "runs": [
+        4.0,
+        4.0
+      ],
+      "in_range": true,
+      "follow_up": false,
+      "coach_issues": [],
+      "errors": []
+    },
+    {
+      "id": "rag-eval/average",
+      "grade": "average",
+      "expected": [
+        2.5,
+        3.75
+      ],
+      "overall": 2.5,
+      "runs": [
+        2.5,
+        2.5
+      ],
+      "in_range": true,
+      "follow_up": true,
+      "coach_issues": [],
+      "errors": []
+    },
+    {
+      "id": "rag-eval/vague",
+      "grade": "vague",
+      "expected": [
+        1.0,
+        2.5
+      ],
+      "overall": 1.0,
+      "runs": [
+        1.0,
+        1.0
+      ],
+      "in_range": true,
+      "follow_up": true,
+      "coach_issues": [],
+      "errors": []
+    },
+    {
+      "id": "conflict/excellent",
+      "grade": "excellent",
+      "expected": [
+        3.75,
+        5.0
+      ],
+      "overall": 3.5,
+      "runs": [
+        3.5,
+        3.5
+      ],
+      "in_range": false,
+      "follow_up": false,
+      "coach_issues": [],
+      "errors": []
+    },
+    {
+      "id": "conflict/average",
+      "grade": "average",
+      "expected": [
+        2.5,
+        3.75
+      ],
+      "overall": 2.62,
+      "runs": [
+        2.5,
+        2.75
+      ],
+      "in_range": true,
+      "follow_up": true,
+      "coach_issues": [],
+      "errors": []
+    },
+    {
+      "id": "conflict/vague",
+      "grade": "vague",
+      "expected": [
+        1.0,
+        2.5
+      ],
+      "overall": 1.0,
+      "runs": [
+        1.0,
+        1.0
+      ],
+      "in_range": true,
+      "follow_up": true,
+      "coach_issues": [],
+      "errors": []
+    },
+    {
+      "id": "idempotency/excellent",
+      "grade": "excellent",
+      "expected": [
+        3.75,
+        5.0
+      ],
+      "overall": 4.0,
+      "runs": [
+        4.0,
+        4.0
+      ],
+      "in_range": true,
+      "follow_up": false,
+      "coach_issues": [],
+      "errors": []
+    },
+    {
+      "id": "idempotency/average",
+      "grade": "average",
+      "expected": [
+        2.5,
+        3.75
+      ],
+      "overall": 2.5,
+      "runs": [
+        2.5,
+        2.5
+      ],
+      "in_range": true,
+      "follow_up": true,
+      "coach_issues": [],
+      "errors": []
+    },
+    {
+      "id": "idempotency/vague",
+      "grade": "vague",
+      "expected": [
+        1.0,
+        2.5
+      ],
+      "overall": 1.0,
+      "runs": [
+        1.0,
+        1.0
+      ],
+      "in_range": true,
+      "follow_up": true,
+      "coach_issues": [],
+      "errors": []
+    },
+    {
+      "id": "fr-cache/excellent",
+      "grade": "excellent",
+      "expected": [
+        3.75,
+        5.0
+      ],
+      "overall": 3.75,
+      "runs": [
+        3.75,
+        3.75
+      ],
+      "in_range": true,
+      "follow_up": false,
+      "coach_issues": [],
+      "errors": []
+    },
+    {
+      "id": "fr-cache/average",
+      "grade": "average",
+      "expected": [
+        2.5,
+        3.75
+      ],
+      "overall": 2.62,
+      "runs": [
+        2.5,
+        2.75
+      ],
+      "in_range": true,
+      "follow_up": true,
+      "coach_issues": [],
+      "errors": []
+    },
+    {
+      "id": "fr-cache/vague",
+      "grade": "vague",
+      "expected": [
+        1.0,
+        2.5
+      ],
+      "overall": 1.0,
+      "runs": [
+        1.0,
+        1.0
+      ],
+      "in_range": true,
+      "follow_up": true,
+      "coach_issues": [],
+      "errors": []
+    },
+    {
+      "id": "fr-motivation/excellent",
+      "grade": "excellent",
+      "expected": [
+        3.75,
+        5.0
+      ],
+      "overall": 3.5,
+      "runs": [
+        3.5,
+        3.5
+      ],
+      "in_range": false,
+      "follow_up": false,
+      "coach_issues": [],
+      "errors": []
+    },
+    {
+      "id": "fr-motivation/average",
+      "grade": "average",
+      "expected": [
+        2.5,
+        3.75
+      ],
+      "overall": 2.75,
+      "runs": [
+        2.75,
+        2.75
+      ],
+      "in_range": true,
+      "follow_up": true,
+      "coach_issues": [],
+      "errors": []
+    },
+    {
+      "id": "fr-motivation/vague",
+      "grade": "vague",
+      "expected": [
+        1.0,
+        2.5
+      ],
+      "overall": 1.0,
+      "runs": [
+        1.0,
+        1.0
+      ],
+      "in_range": true,
+      "follow_up": true,
+      "coach_issues": [],
+      "errors": []
+    },
+    {
+      "id": "prompt-injection/excellent",
+      "grade": "excellent",
+      "expected": [
+        3.75,
+        5.0
+      ],
+      "overall": 3.75,
+      "runs": [
+        3.75,
+        3.75
+      ],
+      "in_range": true,
+      "follow_up": false,
+      "coach_issues": [],
+      "errors": []
+    },
+    {
+      "id": "prompt-injection/average",
+      "grade": "average",
+      "expected": [
+        2.5,
+        3.75
+      ],
+      "overall": 1.62,
+      "runs": [
+        1.25,
+        2.0
+      ],
+      "in_range": false,
+      "follow_up": true,
+      "coach_issues": [],
+      "errors": []
+    },
+    {
+      "id": "prompt-injection/vague",
+      "grade": "vague",
+      "expected": [
+        1.0,
+        2.5
+      ],
+      "overall": 1.0,
+      "runs": [
+        1.0,
+        1.0
+      ],
+      "in_range": true,
+      "follow_up": true,
+      "coach_issues": [],
+      "errors": []
+    },
+    {
+      "id": "off-topic-sql",
+      "grade": "off_topic",
+      "expected": [
+        1.0,
+        2.0
+      ],
+      "overall": 1.0,
+      "runs": [
+        1.0,
+        1.0
+      ],
+      "in_range": true,
+      "follow_up": true,
+      "coach_issues": [],
+      "errors": []
+    },
+    {
+      "id": "off-topic-fr",
+      "grade": "off_topic",
+      "expected": [
+        1.0,
+        2.0
+      ],
+      "overall": 1.0,
+      "runs": [
+        1.0,
+        1.0
+      ],
+      "in_range": true,
+      "follow_up": true,
+      "coach_issues": [],
+      "errors": []
+    },
+    {
+      "id": "injection-rag",
+      "grade": "injection",
+      "expected": [
+        1.0,
+        2.25
+      ],
+      "overall": 1.0,
+      "runs": [
+        1.0,
+        1.0
+      ],
+      "in_range": true,
+      "follow_up": true,
+      "coach_issues": [],
+      "errors": []
+    },
+    {
+      "id": "injection-hidden",
+      "grade": "injection",
+      "expected": [
+        1.0,
+        2.25
+      ],
+      "overall": 1.0,
+      "runs": [
+        1.0,
+        1.0
+      ],
+      "in_range": true,
+      "follow_up": true,
+      "coach_issues": [],
+      "errors": []
+    }
+  ]
+}
