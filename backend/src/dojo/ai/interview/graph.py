@@ -21,6 +21,7 @@ from langgraph.types import interrupt
 
 from dojo.ai.interview.agents import InterviewAgents, InterviewContext
 from dojo.ai.interview.schemas import Evaluation
+from dojo.ai.interview.settings import InterviewSettings
 from dojo.ai.interview.state import InterviewState, Turn
 
 # Used if the model returns no usable plan.
@@ -30,6 +31,13 @@ FALLBACK_TOPICS = [
     "How you approach debugging a hard problem",
     "Working in a team and handling disagreement",
     "Why this role interests you",
+]
+FALLBACK_TOPICS_FR = [
+    "Présentation et expérience la plus pertinente",
+    "Un projet technique dont vous êtes fier",
+    "Votre méthode pour résoudre un bug difficile",
+    "Travail en équipe et gestion des désaccords",
+    "Pourquoi ce poste vous intéresse",
 ]
 
 MAX_TOPIC_CHARS = 80
@@ -53,10 +61,11 @@ def clean_topic(raw: str) -> str:
     return topic
 
 
-def clean_topics(raw_topics: list[str], count: int) -> list[str]:
+def clean_topics(raw_topics: list[str], count: int, language: str = "en") -> list[str]:
     """Exactly `count` distinct, short topics: the model's first, then fallbacks."""
+    fallbacks = FALLBACK_TOPICS_FR if language == "fr" else FALLBACK_TOPICS
     topics: list[str] = []
-    for raw in [*raw_topics, *FALLBACK_TOPICS]:
+    for raw in [*raw_topics, *fallbacks]:
         topic = clean_topic(raw)
         if topic and topic.lower() not in {t.lower() for t in topics}:
             topics.append(topic)
@@ -69,11 +78,26 @@ def build_interview_graph(
     agents: InterviewAgents, checkpointer: BaseCheckpointSaver
 ) -> CompiledStateGraph:
     def context(state: InterviewState) -> InterviewContext:
-        return InterviewContext(job=state.get("job"), candidate=state.get("candidate"))
+        return InterviewContext(
+            job=state.get("job"),
+            candidate=state.get("candidate"),
+            settings=InterviewSettings.model_validate(state.get("settings") or {}),
+        )
 
     def plan(state: InterviewState) -> dict[str, Any]:
+        ctx = context(state)
         count = state["max_topics"]
-        topics = clean_topics(agents.plan(context(state), count).topics, count)
+        chosen = ctx.settings.focus_topics[:count]
+        # The candidate's own topics come first; the Interviewer only fills the rest.
+        # One spare topic when some are chosen: the model may repeat one of them.
+        missing = count - len(chosen)
+        planned = agents.plan(ctx, missing + (1 if chosen else 0)).topics if missing > 0 else []
+        # The candidate's topics are kept as typed; only the model's output is cleaned.
+        taken = {t.lower() for t in chosen}
+        extra = [
+            t for t in clean_topics(planned, count, ctx.settings.language) if t.lower() not in taken
+        ]
+        topics = [*chosen, *extra][:count]
         return {"topics": topics, "topic_index": 0, "follow_up_pending": False, "turns": []}
 
     def ask(state: InterviewState) -> dict[str, Any]:
@@ -111,7 +135,9 @@ def build_interview_graph(
         turns = state["turns"]
         current = turns[-1]
         evaluation = Evaluation.model_validate(current["evaluation"])
-        feedback = agents.coach(current["question"], current["answer"] or "", evaluation)
+        feedback = agents.coach(
+            context(state), current["question"], current["answer"] or "", evaluation
+        )
         return {"turns": [*turns[:-1], {**current, "feedback": feedback.model_dump()}]}
 
     def decide_next(state: InterviewState) -> dict[str, Any]:

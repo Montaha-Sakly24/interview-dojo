@@ -17,6 +17,9 @@ class InterviewState(TypedDict):
     job: dict[str, Any] | None
     candidate: dict[str, Any] | None
     max_topics: int
+    # InterviewSettings as a dict. NotRequired: checkpoints saved before settings
+    # existed still load (they get the defaults).
+    settings: NotRequired[dict[str, Any]]
     # Progress, updated by the nodes.
     topics: NotRequired[list[str]]
     topic_index: NotRequired[int]

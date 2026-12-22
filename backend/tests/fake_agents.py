@@ -17,11 +17,13 @@ class FakeInterviewAgents:
         self.topics = topics or ["Python basics", "API design", "Teamwork"]
         self.fail = fail
         self.contexts: list[InterviewContext] = []
+        self.plan_counts: list[int] = []
 
     def plan(self, ctx: InterviewContext, count: int) -> InterviewPlan:
         if self.fail:
             raise ServiceUnavailableError("The AI model is unavailable. Is Ollama running?")
         self.contexts.append(ctx)
+        self.plan_counts.append(count)
         return InterviewPlan(topics=self.topics[:count])
 
     def ask(
@@ -46,5 +48,7 @@ class FakeInterviewAgents:
             needs_follow_up=flagged,
         )
 
-    def coach(self, question: str, answer: str, evaluation: Evaluation) -> Feedback:
+    def coach(
+        self, ctx: InterviewContext, question: str, answer: str, evaluation: Evaluation
+    ) -> Feedback:
         return Feedback(feedback="Good effort.", tips=["Give a concrete example."])
