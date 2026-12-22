@@ -228,6 +228,15 @@ function TurnBlock({
             {turn.is_follow_up && <span className="ml-1 rounded bg-amber-50 px-1.5 text-amber-700">follow-up</span>}
           </p>
           <p className="whitespace-pre-line text-slate-800">{turn.question}</p>
+          {turn.skills?.length > 0 && (
+            <p className="mt-2 flex flex-wrap gap-1">
+              {turn.skills.map((s) => (
+                <span key={s} className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500">
+                  {s}
+                </span>
+              ))}
+            </p>
+          )}
         </div>
       </div>
 

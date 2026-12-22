@@ -71,6 +71,9 @@ class InterviewTurn(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     answer: Mapped[str | None] = mapped_column(Text)
     evaluation: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     feedback: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # Skills this question exercises (learning/tagging.py). None: not tagged yet
+    # (turns saved before tagging existed are tagged when progress is computed).
+    skills: Mapped[list[str] | None] = mapped_column(JSONB)
     answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     interview: Mapped[Interview] = relationship(back_populates="turns")

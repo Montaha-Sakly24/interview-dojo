@@ -14,6 +14,7 @@ from dojo.modules.interviews.models import Interview, InterviewStatus, Interview
 from dojo.modules.interviews.repository import InterviewRepository
 from dojo.modules.interviews.schemas import AnswerSubmit, InterviewCreate
 from dojo.modules.job_offers.service import JobOfferService
+from dojo.modules.learning.sources import SkillSources, skill_sources, tag_turn
 
 
 class InterviewService:
@@ -129,6 +130,7 @@ class InterviewService:
         """Copy the graph's turns into our tables (the API's source of truth)."""
         existing = {turn.position: turn for turn in interview.turns}
         now = datetime.now(UTC)
+        sources: SkillSources | None = None
         for position, data in enumerate(step.turns, start=1):
             turn = existing.get(position)
             if turn is None:
@@ -137,6 +139,10 @@ class InterviewService:
                     topic=data["topic"][:300],
                     question=data["question"],
                     is_follow_up=data["is_follow_up"],
+                )
+                sources = sources or skill_sources(self.db, interview)
+                turn.skills = tag_turn(
+                    self.db, sources, turn, interview.turns, data.get("reference_ids", [])
                 )
                 interview.turns.append(turn)
             if data.get("answer") is not None and turn.answer is None:

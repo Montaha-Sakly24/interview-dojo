@@ -13,7 +13,7 @@
 3. **Configure and start an interview**: before each new question, the Interviewer retrieves the closest questions from a curated **question bank** (semantic search with pgvector) and adapts one to you. Pick a job offer or a role template (AI Engineer, Backend, Frontend…), the type (technical, behavioral, HR, situational or mixed), the difficulty, the language (English or French), the mode (practice, realistic or timed) and, optionally, your own topics. The Interviewer plans the rest and asks one question at a time.
 4. **Answer in the chat**: the Evaluator scores each answer from 1 to 5 on four criteria, the Coach gives feedback and tips, and a weak answer triggers a follow-up question.
 5. **Get a final report**: scores per criterion and per topic (computed in code), plus the Coach's summary and next steps.
-6. **Track your progress** over interviews on the dashboard.
+6. **Track your progress** skill by skill: every question is tagged with the skills it exercises, your level in each skill is computed from all your answers, and weak skills come back for review (spaced repetition), with practice questions from the bank.
 
 ## Concept
 
@@ -130,7 +130,7 @@ Every pull request and every push to `main` runs [GitHub Actions](.github/workfl
 
 | Job | Checks |
 |---|---|
-| **Backend** | Ruff lint and format, Alembic `upgrade → downgrade → upgrade` and `alembic check` (models and migrations match), 140 Pytest tests on a real PostgreSQL service |
+| **Backend** | Ruff lint and format, Alembic `upgrade → downgrade → upgrade` and `alembic check` (models and migrations match), 183 Pytest tests on a real PostgreSQL service |
 | **Frontend** | ESLint, TypeScript type-check (after `next typegen`), production build |
 
 The tests replace the LLM with fake agents, so they're fast, deterministic and need no Ollama. The real model is checked with manual end-to-end runs.
@@ -148,5 +148,6 @@ The tests replace the LLM with fake agents, so they're fast, deterministic and n
 - [x] **Phase 8:** interview configuration (types, difficulty, language, practice/realistic/timed modes, chosen topics, role templates, resume)
 - [x] **Phase 9:** skill gap analysis (CV ↔ offer match score, skill levels with evidence, preparation plan, practice the gaps)
 - [x] **Phase 10:** RAG question bank (pgvector, Ollama embeddings, semantic search, references for the Interviewer)
+- [x] **Phase 11:** learning system (skill tagging, recency-weighted mastery, spaced repetition review plan, Progress page)
 
 Planned later: RAG over a question bank (embeddings + vector search), MCP tools, voice answers, and running the whole stack with `docker compose up`.
