@@ -9,15 +9,16 @@ from dojo.core.config import get_settings
 
 
 @lru_cache
-def get_chat_model(temperature: float = 0.0) -> BaseChatModel:
+def get_chat_model(temperature: float = 0.0, model: str | None = None) -> BaseChatModel:
     """Return a chat model running locally on Ollama.
 
     temperature 0 for extraction and scoring (stable, repeatable output);
     higher values for creative tasks like generating interview questions.
+    `model` overrides the configured one (the evals compare models with it).
     """
     settings = get_settings()
     return ChatOllama(
-        model=settings.ollama_model,
+        model=model or settings.ollama_model,
         base_url=settings.ollama_base_url,
         temperature=temperature,
         num_ctx=8192,
