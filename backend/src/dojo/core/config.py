@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     # LLM (local Ollama)
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "qwen2.5:7b"
+    # Turns text into vectors for the question bank. Changing it means re-embedding
+    # every question (python -m dojo.modules.question_bank.seed --reembed).
+    ollama_embedding_model: str = "nomic-embed-text"
 
     # Create LangGraph's checkpoint tables at startup (disabled in unit tests).
     setup_checkpointer_on_startup: bool = True

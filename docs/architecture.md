@@ -122,6 +122,27 @@ The settings are stored in their own columns (not a JSON blob) so the history ca
 
 "Practice these topics" opens the new interview form with the CV, the offer, the language and the advisor's topics already chosen (handed over through `sessionStorage`, used once).
 
+## Question bank (RAG)
+
+The Interviewer doesn't invent every question from nothing. A curated bank of interview questions (`modules/question_bank/seed_questions.json`, written for this project) is stored in PostgreSQL with a **pgvector** column.
+
+```
+seed:   question + skills ──nomic-embed-text──▶ vector(768) ──▶ bank_questions (HNSW index, cosine)
+ask:    topic + job role  ──nomic-embed-text──▶ query vector ──▶ 3 nearest questions ──▶ Interviewer prompt
+```
+
+- **Retrieval**: pgvector orders by cosine distance (`<=>`) on an HNSW index and fetches 4× the needed rows. Code then re-ranks them, −0.04 per difficulty level away from the interview's difficulty. For a typed interview (e.g. behavioral) only that category is searched.
+- **Thresholds, measured on the real bank**: with `nomic-embed-text`, relevant matches score 0.62 to 0.75, but unrelated queries ("cooking pasta", "quantum computing") still reach 0.52 to 0.58. A fixed threshold alone can't separate them, so a reference needs **≥ 0.60 and to be within 0.05 of the best match**. A weak match never pulls the question off topic.
+- **The query is the topic alone.** Appending the job title ("… (Backend Developer)") drowned the topic: the right question fell from rank 1 to rank 7.
+- **Query rewriting for French**: the bank and the embedding model are English, and "Gestion des conflits en équipe" matched nothing relevant. The chat model first translates the topic ("Conflict management in teams" → 0.63, the right question). If translation fails, the original text is used.
+- **Generation**: the closest questions and what a good answer covers go into the prompt as `<reference_questions>`. The Interviewer adapts one to the job and the candidate, or writes a better one. Follow-ups don't retrieve anything: they dig into the last answer.
+- **Traceability**: each turn records the `reference_ids` it was shown, and a reference is never reused in the same interview.
+- **Never blocking**: if the embedding model or the database is down, the question is asked without references (logged as a warning).
+- **Embeddings**: `nomic-embed-text` (768 dimensions) runs locally on Ollama, with its `search_document:` and `search_query:` prefixes. Each row stores the model that embedded it, so changing the model re-embeds the bank (`seed --reembed`). The seed command is idempotent.
+- `GET /question-bank` lists the bank with filters, and `GET /question-bank/search?q=` searches it semantically.
+
+Why pgvector and not a separate vector database: the questions, their filters (category, difficulty, role) and the rest of the data already live in PostgreSQL. One database means one backup, transactions, and SQL filters combined with vector search. A dedicated engine such as Qdrant becomes worth it at millions of vectors.
+
 ## Reports
 
 `POST /interviews/{id}/report` builds the final report of a completed interview in two parts:

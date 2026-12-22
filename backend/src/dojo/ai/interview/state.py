@@ -10,6 +10,8 @@ class Turn(TypedDict):
     answer: NotRequired[str | None]
     evaluation: NotRequired[dict[str, Any] | None]  # Evaluation + "overall"
     feedback: NotRequired[dict[str, Any] | None]  # Feedback
+    # Question bank entries the Interviewer was shown for this question (RAG).
+    reference_ids: NotRequired[list[str]]
 
 
 class InterviewState(TypedDict):

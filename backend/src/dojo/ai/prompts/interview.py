@@ -74,12 +74,17 @@ QUESTION_PROMPT = ChatPromptTemplate.from_messages(
             "You are the Interviewer in a live job interview. Ask ONE question about the "
             "current topic. Keep it under 40 words, conversational, and adapted to the "
             "candidate's level. Don't repeat earlier questions.\n"
+            "Reference questions, when given, come from a curated question bank. Use the "
+            "most relevant one as inspiration: adapt it to the job, the candidate and the "
+            "topic, or ask a better one. Never mention the bank.\n"
             "{style}\n{follow_up_instruction}",
         ),
         (
             "human",
             "<job>\n{job}\n</job>\n\n<candidate>\n{candidate}\n</candidate>\n\n"
-            "<transcript>\n{transcript}\n</transcript>\n\nCurrent topic: {topic}",
+            "<transcript>\n{transcript}\n</transcript>\n\n"
+            "<reference_questions>\n{references}\n</reference_questions>\n\n"
+            "Current topic: {topic}",
         ),
     ]
 )

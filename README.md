@@ -10,7 +10,7 @@
 
 1. **Upload your CV** (PDF, DOCX or TXT) and **paste a job offer**: an LLM extracts your profile and the job's requirements as structured data.
 2. **Check the skill match**: see how well your CV fits the offer (a score computed in code, each skill marked strong, basic, partial or missing, with the experience that proves it), then get a preparation plan from the Career Advisor.
-3. **Configure and start an interview**: pick a job offer or a role template (AI Engineer, Backend, Frontend…), the type (technical, behavioral, HR, situational or mixed), the difficulty, the language (English or French), the mode (practice, realistic or timed) and, optionally, your own topics. The Interviewer plans the rest and asks one question at a time.
+3. **Configure and start an interview**: before each new question, the Interviewer retrieves the closest questions from a curated **question bank** (semantic search with pgvector) and adapts one to you. Pick a job offer or a role template (AI Engineer, Backend, Frontend…), the type (technical, behavioral, HR, situational or mixed), the difficulty, the language (English or French), the mode (practice, realistic or timed) and, optionally, your own topics. The Interviewer plans the rest and asks one question at a time.
 4. **Answer in the chat**: the Evaluator scores each answer from 1 to 5 on four criteria, the Coach gives feedback and tips, and a weak answer triggers a follow-up question.
 5. **Get a final report**: scores per criterion and per topic (computed in code), plus the Coach's summary and next steps.
 6. **Track your progress** over interviews on the dashboard.
@@ -36,9 +36,9 @@ See **[docs/architecture.md](docs/architecture.md)** for the agent graph, the pa
 | Part | Technology |
 |---|---|
 | Backend | Python 3.12, FastAPI, Pydantic v2 |
-| Database | PostgreSQL, SQLAlchemy 2, Alembic |
+| Database | PostgreSQL, pgvector, SQLAlchemy 2, Alembic |
 | Auth | JWT + Argon2 |
-| AI | LangGraph, LangChain, Ollama (`qwen2.5:7b`) |
+| AI | LangGraph, LangChain, Ollama (`qwen2.5:7b`, `nomic-embed-text` embeddings), RAG |
 | Frontend | Next.js 16, TypeScript, Tailwind CSS |
 | Tooling | uv, Ruff, Pytest, Docker, GitHub Actions |
 
@@ -72,10 +72,11 @@ modules/<name>/
 
 ## Getting started
 
-Prerequisites: Python 3.12+, [uv](https://docs.astral.sh/uv/), Node.js 20+, Docker, and Ollama with the model pulled:
+Prerequisites: Python 3.12+, [uv](https://docs.astral.sh/uv/), Node.js 20+, Docker, and Ollama with the models pulled:
 
 ```bash
 ollama pull qwen2.5:7b
+ollama pull nomic-embed-text
 ```
 
 Then:
@@ -89,12 +90,15 @@ cd backend
 cp .env.example .env
 uv sync
 uv run alembic upgrade head
+uv run python -m dojo.modules.question_bank.seed   # load and embed the question bank
 uv run uvicorn dojo.main:app --reload
 ```
 
 > Already have PostgreSQL installed locally? Create a `dojo` role and database
 > (`CREATE ROLE dojo LOGIN PASSWORD 'dojo' CREATEDB; CREATE DATABASE dojo OWNER dojo;`)
-> and set `DATABASE_URL` in `.env` to port `5432`.
+> and set `DATABASE_URL` in `.env` to port `5432`. The server also needs the
+> [pgvector](https://github.com/pgvector/pgvector) extension (on Windows, build it
+> with the Visual Studio C++ Build Tools: see pgvector's "Windows" section).
 
 The API docs are at http://localhost:8000/docs.
 
@@ -143,5 +147,6 @@ The tests replace the LLM with fake agents, so they're fast, deterministic and n
 - [x] **Phase 7:** quality and CI (GitHub Actions: lint, migrations check, tests, frontend build)
 - [x] **Phase 8:** interview configuration (types, difficulty, language, practice/realistic/timed modes, chosen topics, role templates, resume)
 - [x] **Phase 9:** skill gap analysis (CV ↔ offer match score, skill levels with evidence, preparation plan, practice the gaps)
+- [x] **Phase 10:** RAG question bank (pgvector, Ollama embeddings, semantic search, references for the Interviewer)
 
 Planned later: RAG over a question bank (embeddings + vector search), MCP tools, voice answers, and running the whole stack with `docker compose up`.

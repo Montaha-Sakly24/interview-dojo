@@ -170,3 +170,72 @@ def test_coach_tips_are_unnumbered_and_capped_at_three() -> None:
     )
 
     assert feedback.tips == ["**Clarify** the context", "Be concise", "c"]
+
+
+# --- Question bank (RAG) -----------------------------------------------------
+
+
+class FakeRetriever:
+    def __init__(self, fail: bool = False) -> None:
+        self.fail = fail
+        self.calls: list[dict] = []
+
+    def similar(self, query, *, category, difficulty, language, exclude, limit):
+        from dojo.ai.interview.references import ReferenceQuestion
+
+        if self.fail:
+            raise ConnectionError("embedding model down")
+        self.calls.append(
+            {
+                "query": query,
+                "category": category,
+                "difficulty": difficulty,
+                "language": language,
+                "exclude": exclude,
+            }
+        )
+        n = len(self.calls)
+        return [
+            ReferenceQuestion(
+                id=f"ref-{n}", text=f"Bank question {n}", key_points=[], similarity=0.8
+            )
+        ]
+
+
+def test_interviewer_gets_bank_references_for_new_questions_only() -> None:
+    agents = FakeInterviewAgents()
+    retriever = FakeRetriever()
+    engine = InterviewEngine(agents, InMemorySaver(), retriever)
+    engine.start("t1", job={"role": "AI Engineer"}, candidate=None, max_topics=2)
+
+    step = engine.answer("t1", "vague")  # triggers a follow-up
+    engine.answer("t1", "A solid answer with an example.")
+
+    assert [len(r) for r in agents.references] == [1, 0, 1]  # none for the follow-up
+    assert retriever.calls[0]["query"] == "Python basics"  # the topic alone, not the role
+    assert retriever.calls[0]["language"] == "en"
+    assert retriever.calls[0]["category"] is None  # mixed interview: any category
+    assert retriever.calls[1]["exclude"] == ["ref-1"]  # never reuse a reference
+    assert step.turns[0]["reference_ids"] == ["ref-1"]
+
+
+def test_interview_type_filters_the_bank_category() -> None:
+    from dojo.ai.interview.settings import InterviewSettings
+
+    retriever = FakeRetriever()
+    engine = InterviewEngine(FakeInterviewAgents(), InMemorySaver(), retriever)
+    settings = InterviewSettings(interview_type="behavioral", difficulty="advanced")
+    engine.start("t1", job=None, candidate=None, max_topics=1, settings=settings)
+
+    assert retriever.calls[0]["category"] == "behavioral"
+    assert retriever.calls[0]["difficulty"] == "advanced"
+
+
+def test_retrieval_failure_never_stops_the_interview() -> None:
+    agents = FakeInterviewAgents()
+    engine = InterviewEngine(agents, InMemorySaver(), FakeRetriever(fail=True))
+
+    step = engine.start("t1", job=None, candidate=None, max_topics=1)
+
+    assert step.next_question["question"] == "Question about Python basics?"
+    assert agents.references == [[]]
