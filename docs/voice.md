@@ -43,3 +43,39 @@ Note: faster-whisper 1.2 passes an argument that PyAV 14+ removed, so PyAV is pi
   - It was then evaluated (2.75/5), coached, and followed up.
   - Voice mode sent the question, then "feedback + follow-up question", to speech synthesis with the English voice.
 - That test found a Coach habit that sounds bad read aloud: "Here are some tips to improve your answer: \`tips\`". The text cleanup now removes echoed field names.
+
+## The video room (Phase 16)
+
+`/interviews/{id}/room` turns a voice interview into a video call. Choose **Video** on the new interview form, or open the room from an interview in progress.
+
+```
+recruiter reads the question (speechSynthesis, awaited)
+  → recording starts by itself
+  → stops after 2.5 s of silence (or "I'm done answering", or the time limit)
+  → Whisper transcript shown, sent after 8 s unless you Edit or Record again
+  → Evaluator + Coach (+ follow-up) → the recruiter reads the feedback and the next question
+```
+
+Design choices:
+
+- **A drawn recruiter, not a fake human.** An SVG avatar with speaking, listening and thinking states. Nobody should think a person is on the call, and a drawing avoids the uncanny valley.
+- **The camera is only a mirror.** The video stays in the browser: only the audio track of each answer is sent, to be transcribed, and it is not stored. "Record myself" saves the whole call (video and audio) as a local download, `my-interview.webm`, to rewatch.
+- **Silence detection in the browser.** An `AnalyserNode` measures the volume every 50 ms. Recording ends once the candidate has spoken for 0.5 s in total (voiced time adds up, because speech dips between syllables), followed by 2.5 s of quiet. It runs on a timer, not `requestAnimationFrame`, which stops when the tab is in the background.
+- **A short review, not none.** Whisper mishears names and terms, so the transcript waits 8 s before it is sent, and Edit stops the countdown. "Record again" replaces the answer (`?replace=true`), including its delivery measures.
+
+## How you spoke (delivery metrics)
+
+Whisper gives a timestamp for each word (`word_timestamps=True`). [`ai/delivery.py`](../backend/src/dojo/ai/delivery.py) turns them into numbers, in code:
+
+| Measure | How |
+|---|---|
+| Pace | words ÷ speaking time (first word to last), in words per minute. Not computed under 3 s |
+| Long pauses | gaps of 2 s or more between two words |
+| Filler words | "um", "uh", "you know", "basically"… / "euh", "du coup", "en fait"… (two-word phrases first) |
+
+Each turn stores its counts (JSONB). Recordings of the same answer add up, and the report sums them over the interview and turns them into observations written in code ("You spoke fast (173 words per minute)…"). The section sits apart from the scores: how you say it never changes what the Evaluator thinks of what you said.
+
+Two limits, also stated on the report page:
+
+- Whisper cleans up hesitations, so the filler count is a **minimum**.
+- **No emotion, stress or personality detection.** Inferring emotions from faces or voices is unreliable and, in hiring and education, banned by the EU AI Act (article 5). The room measures what was said and when, nothing about the face.
