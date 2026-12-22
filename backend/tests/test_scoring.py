@@ -104,6 +104,17 @@ def test_coach_text_cleanup_drops_announcements_and_placeholders() -> None:
     assert clean_coach_text(text) == "Dear, you showed solid RAG knowledge. Work on structure."
 
 
+def test_coach_text_cleanup_drops_echoed_field_names() -> None:
+    from dojo.ai.text import clean_coach_text
+
+    # Seen live: the Coach echoed the schema field name after announcing its tips.
+    text = (
+        "Your explanation of SQL indexes is a good start. "
+        "Here are some tips to improve your answer: `tips`"
+    )
+    assert clean_coach_text(text) == "Your explanation of SQL indexes is a good start."
+
+
 def test_coach_text_cleanup_handles_curly_apostrophes() -> None:
     from dojo.ai.text import clean_coach_text
 
