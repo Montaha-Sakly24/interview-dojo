@@ -13,6 +13,7 @@ from typing import Protocol
 
 from pydantic import BaseModel
 
+from dojo.ai.delivery import DeliveryStats, Word, measure
 from dojo.core.config import get_settings
 from dojo.core.exceptions import InvalidInputError, ServiceUnavailableError
 
@@ -26,6 +27,7 @@ class Transcription(BaseModel):
     text: str
     language: str
     duration: float  # seconds of audio
+    delivery: DeliveryStats | None = None  # pace, pauses, fillers (None: no words)
 
 
 class Transcriber(Protocol):
@@ -69,8 +71,11 @@ class WhisperTranscriber:
                 language=language,
                 # The question gives Whisper the vocabulary to expect (B-tree, EXPLAIN…).
                 initial_prompt=context,
-                vad_filter=True,  # skip silences
+                # Long silences are kept in the timeline: VAD only skips them for
+                # decoding, word timestamps stay in the original audio's time.
+                vad_filter=True,
                 beam_size=1,
+                word_timestamps=True,  # for the delivery measures (pace, pauses)
             )
         except Exception as exc:  # undecodable or corrupt audio
             raise InvalidInputError("The audio could not be read. Please record again.") from exc
@@ -78,8 +83,17 @@ class WhisperTranscriber:
             raise InvalidInputError(
                 f"The recording is longer than {MAX_AUDIO_SECONDS // 60} minutes."
             )
+        segments = list(segments)
         text = " ".join(segment.text.strip() for segment in segments).strip()
-        return Transcription(text=text, language=info.language, duration=round(info.duration, 1))
+        words = [
+            Word(w.word, w.start, w.end) for segment in segments for w in (segment.words or [])
+        ]
+        return Transcription(
+            text=text,
+            language=info.language,
+            duration=round(info.duration, 1),
+            delivery=measure(words, info.language),
+        )
 
 
 @lru_cache

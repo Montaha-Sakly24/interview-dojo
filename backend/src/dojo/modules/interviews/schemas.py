@@ -3,6 +3,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
+from dojo.ai.delivery import DeliveryStats
 from dojo.ai.interview.schemas import Evaluation, Feedback
 from dojo.ai.interview.settings import (
     Difficulty,
@@ -50,6 +51,20 @@ class EvaluationRead(Evaluation):
     overall: float
 
 
+class TurnDeliveryRead(BaseModel):
+    """How one spoken answer was said (all recordings of it merged)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    words: int
+    speaking_seconds: float
+    wpm: float | None
+    filler_count: int
+    fillers_per_minute: float | None
+    long_pauses: int
+    longest_pause: float
+
+
 class TurnRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -61,7 +76,13 @@ class TurnRead(BaseModel):
     evaluation: EvaluationRead | None
     feedback: Feedback | None
     skills: list[str] = Field(default_factory=list, description="Skills this question exercises")
+    delivery: TurnDeliveryRead | None = None
     answered_at: datetime | None
+
+    @field_validator("delivery", mode="before")
+    @classmethod
+    def _delivery_from_counts(cls, value: dict | None) -> object:
+        return DeliveryStats.model_validate(value) if isinstance(value, dict) else value
 
     @field_validator("skills", mode="before")
     @classmethod
@@ -118,6 +139,9 @@ class TranscriptionRead(BaseModel):
     text: str = Field(description="What was said: review it, then submit it as the answer")
     language: str
     duration: float = Field(description="Seconds of audio")
+    delivery: TurnDeliveryRead | None = Field(
+        default=None, description="The whole answer so far (every recording of it)"
+    )
 
 
 class RoleTemplateRead(BaseModel):

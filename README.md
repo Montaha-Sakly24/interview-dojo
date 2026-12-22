@@ -12,8 +12,9 @@
 2. **Check the skill match**: see how well your CV fits the offer (a score computed in code, each skill marked strong, basic, partial or missing, with the experience that proves it), then get a preparation plan from the Career Advisor.
 3. **Configure and start an interview**: before each new question, the Interviewer retrieves the closest questions from a curated **question bank** (semantic search with pgvector) and adapts one to you. Pick a job offer or a role template (AI Engineer, Backend, Frontend…), the type (technical, behavioral, HR, situational or mixed), the difficulty, the language (English or French), the mode (practice, realistic or timed) and, optionally, your own topics. The Interviewer plans the rest and asks one question at a time.
 4. **Answer in the chat, typed or by voice** (the question is read aloud, your spoken answer is transcribed locally by Whisper and you check it before sending): the Evaluator scores each answer from 1 to 5 on four criteria, the Coach gives feedback and tips, and a weak answer triggers a follow-up question.
-5. **Get a final report**: scores per criterion and per topic (computed in code), plus the Coach's summary and next steps.
-6. **Track your progress** skill by skill: every question is tagged with the skills it exercises, your level in each skill is computed from all your answers, and weak skills come back for review (spaced repetition), with practice questions from the bank.
+5. **Or take it as a video call**: a stylized AI recruiter asks out loud, you answer to your camera hands-free (recording stops after a silence, the transcript is sent after a short review), and the report adds **how you spoke** (pace, filler words, long pauses), measured in code and kept apart from the scores. Your video never leaves the browser.
+6. **Get a final report**: scores per criterion and per topic (computed in code), plus the Coach's summary and next steps.
+7. **Track your progress** skill by skill: every question is tagged with the skills it exercises, your level in each skill is computed from all your answers, and weak skills come back for review (spaced repetition), with practice questions from the bank.
 
 ## Concept
 
@@ -154,7 +155,7 @@ Every pull request and every push to `main` runs [GitHub Actions](.github/workfl
 
 | Job | Checks |
 |---|---|
-| **Backend** | Ruff lint and format, Alembic `upgrade → downgrade → upgrade` and `alembic check` (models and migrations match), 228 Pytest tests on a real PostgreSQL service |
+| **Backend** | Ruff lint and format, Alembic `upgrade → downgrade → upgrade` and `alembic check` (models and migrations match), 235 Pytest tests on a real PostgreSQL service |
 | **Frontend** | ESLint, TypeScript type-check (after `next typegen`), production build |
 | **Docker** | builds both images, starts the whole stack with `docker compose up --wait` (migrations, healthchecks), smoke-tests the API (register, login, an authenticated call) and the web app, checks the API runs as non-root |
 
@@ -178,5 +179,6 @@ The tests replace the LLM with fake agents, so they're fast, deterministic and n
 - [x] **Phase 13:** MCP server (practice interviews, question bank and progress from Claude Desktop or Claude Code)
 - [x] **Phase 14:** voice interviews (questions read aloud, answers recorded and transcribed with local Whisper, editable transcript)
 - [x] **Phase 15:** the whole stack with `docker compose up` (multi-stage non-root images, migrations and seed on start, healthchecks, optional Ollama container, CI smoke test)
+- [x] **Phase 16:** video interview room (animated AI recruiter, camera self-view kept local, hands-free loop with silence detection, delivery metrics from Whisper word timestamps, optional local self-recording)
 
-Planned later: real-time voice conversation, delivery analysis (pace, pauses).
+Planned later: real-time (streaming) voice conversation.

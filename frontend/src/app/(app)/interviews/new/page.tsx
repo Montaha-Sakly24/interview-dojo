@@ -32,9 +32,11 @@ const TYPE_HINTS: Record<InterviewType, string> = {
   situational: "“What would you do if…” scenarios.",
 };
 
-const ANSWER_FORMATS = { text: "Typed", voice: "Voice" } as const;
+const ANSWER_FORMATS = { text: "Typed", voice: "Voice", video: "Video" } as const;
 const ANSWER_FORMAT_HINTS = {
   text: "You type your answers.",
+  video:
+    "A video-call room: the AI recruiter asks out loud, you answer to your camera, hands-free. Your video stays in your browser; only the audio of each answer is transcribed (not stored).",
   voice: "Questions are read aloud and you answer with your microphone. Your answer is transcribed (Whisper, on the server) and you can correct it before sending. The audio is not stored.",
 };
 
@@ -138,7 +140,7 @@ export default function NewInterviewPage() {
         }),
       );
       setVoicePreference(format === "voice");
-      router.push(`/interviews/${interview.id}`);
+      router.push(format === "video" ? `/interviews/${interview.id}/room` : `/interviews/${interview.id}`);
     } catch (e) {
       setError((e as Error).message);
       setStarting(false);
@@ -300,7 +302,7 @@ export default function NewInterviewPage() {
 
           <ErrorBox error={error} />
           <Button type="submit" loading={starting} className="w-full">
-            {starting ? "Planning your interview…" : format === "voice" ? "Start the voice interview" : "Start the interview"}
+            {starting ? "Planning your interview…" : format === "voice" ? "Start the voice interview" : format === "video" ? "Enter the video room" : "Start the interview"}
           </Button>
         </Card>
       </form>

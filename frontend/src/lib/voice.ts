@@ -55,9 +55,10 @@ export function useSpeech(language: Language) {
     };
   }, []);
 
+  /** Resolves when the text has been read (or at once if speech isn't available). */
   const speak = useCallback(
-    (text: string) => {
-      if (!("speechSynthesis" in window)) return;
+    (text: string): Promise<void> => {
+      if (!("speechSynthesis" in window)) return Promise.resolve();
       const synth = window.speechSynthesis;
       synth.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
@@ -66,9 +67,18 @@ export function useSpeech(language: Language) {
       const voice = synth.getVoices().find((v) => v.lang.toLowerCase().startsWith(language));
       if (voice) utterance.voice = voice;
       utterance.rate = 0.95;
-      utterance.onstart = () => setSpeaking(true);
-      utterance.onend = utterance.onerror = () => setSpeaking(false);
-      synth.speak(utterance);
+      return new Promise((resolve) => {
+        // Some browsers never fire "end" (a voice fails to load): don't block the interview.
+        const safety = setTimeout(finish, 2000 + text.length * 90);
+        function finish() {
+          clearTimeout(safety);
+          setSpeaking(false);
+          resolve();
+        }
+        utterance.onstart = () => setSpeaking(true);
+        utterance.onend = utterance.onerror = finish;
+        synth.speak(utterance);
+      });
     },
     [language],
   );
@@ -83,6 +93,17 @@ export function useSpeech(language: Language) {
 
 export type RecorderState = "idle" | "recording";
 
+export type RecordOptions = {
+  /** An open microphone stream to record (kept open after the recording). */
+  stream?: MediaStream;
+  /** Called once the candidate has spoken and then stayed silent for `silenceMs`. */
+  onSilence?: () => void;
+  silenceMs?: number;
+};
+
+const SPEECH_LEVEL = 0.035; // RMS above this counts as speech (after noise suppression)
+const MIN_SPEECH_MS = 500; // of voiced frames in total: ignores a cough or a click
+
 /** Records the microphone. stop() resolves with the recording. */
 export function useRecorder() {
   const supported = useBrowserValue(() => !!navigator.mediaDevices?.getUserMedia && "MediaRecorder" in window);
@@ -92,13 +113,59 @@ export function useRecorder() {
   const chunks = useRef<Blob[]>([]);
   const done = useRef<((blob: Blob) => void) | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [level, setLevel] = useState(0); // 0..1, for a microphone meter
+  const vad = useRef<{ ctx: AudioContext; timer: ReturnType<typeof setInterval> } | null>(null);
+  const ownStream = useRef(false);
+
+  const stopVad = useCallback(() => {
+    if (!vad.current) return;
+    clearInterval(vad.current.timer);
+    vad.current.ctx.close();
+    vad.current = null;
+    setLevel(0);
+  }, []);
 
   useEffect(() => {
     return () => {
       if (timer.current) clearInterval(timer.current);
-      recorder.current?.stream.getTracks().forEach((t) => t.stop());
+      stopVad();
+      if (ownStream.current) recorder.current?.stream.getTracks().forEach((t) => t.stop());
     };
-  }, []);
+  }, [stopVad]);
+
+  /** Voice activity detection: the volume of the stream, every 50 ms.
+   * (A timer, not requestAnimationFrame: that one stops when the tab is in the background.) */
+  const watchSilence = useCallback(
+    (stream: MediaStream, onSilence?: () => void, silenceMs = 2500) => {
+      const ctx = new AudioContext();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      const samples = new Float32Array(analyser.fftSize);
+      // Speech is choppy (the volume drops between syllables): count voiced time in total.
+      let voicedMs = 0;
+      let last = performance.now();
+      let quietSince = last;
+      const tick = () => {
+        analyser.getFloatTimeDomainData(samples);
+        const rms = Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length);
+        setLevel(Math.min(1, rms / 0.15));
+        const now = performance.now();
+        if (rms > SPEECH_LEVEL) {
+          voicedMs += now - last;
+          quietSince = now;
+        } else {
+          if (voicedMs > MIN_SPEECH_MS && onSilence && now - quietSince > silenceMs) {
+            if (vad.current) clearInterval(vad.current.timer);
+            onSilence(); // once
+          }
+        }
+        last = now;
+      };
+      vad.current = { ctx, timer: setInterval(tick, 50) };
+    },
+    [],
+  );
 
   const stop = useCallback((): Promise<Blob> => {
     return new Promise((resolve) => {
@@ -110,25 +177,17 @@ export function useRecorder() {
   }, []);
 
   /** Throws a readable Error if the microphone can't be used. */
-  const start = useCallback(async () => {
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-    } catch (e) {
-      const denied = e instanceof DOMException && e.name === "NotAllowedError";
-      throw new Error(
-        denied
-          ? "Microphone access was refused. Allow it in the browser's address bar, then try again."
-          : "No microphone was found.",
-      );
-    }
+  const start = useCallback(async (options: RecordOptions = {}) => {
+    const stream = options.stream ? new MediaStream(options.stream.getAudioTracks()) : await openMicrophone();
+    ownStream.current = !options.stream;
     chunks.current = [];
     const rec = new MediaRecorder(stream);
     rec.ondataavailable = (e) => {
       if (e.data.size) chunks.current.push(e.data);
     };
     rec.onstop = () => {
-      stream.getTracks().forEach((t) => t.stop()); // turn the microphone off
+      if (ownStream.current) stream.getTracks().forEach((t) => t.stop()); // turn the microphone off
+      stopVad();
       if (timer.current) clearInterval(timer.current);
       setState("idle");
       done.current?.(new Blob(chunks.current, { type: rec.mimeType || "audio/webm" }));
@@ -139,9 +198,27 @@ export function useRecorder() {
     setSeconds(0);
     setState("recording");
     timer.current = setInterval(() => setSeconds((s) => s + 1), 1000);
-  }, []);
+    if (options.onSilence) watchSilence(stream, options.onSilence, options.silenceMs);
+  }, [stopVad, watchSilence]);
 
-  return { supported, state, seconds, start, stop };
+  return { supported, state, seconds, level, start, stop };
+}
+
+/** Throws a readable Error if the microphone (and the camera, if asked) can't be used. */
+export async function openMicrophone(video = false): Promise<MediaStream> {
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true },
+      video: video ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" } : false,
+    });
+  } catch (e) {
+    const denied = e instanceof DOMException && e.name === "NotAllowedError";
+    throw new Error(
+      denied
+        ? `${video ? "Camera or microphone" : "Microphone"} access was refused. Allow it in the browser's address bar, then try again.`
+        : `No ${video ? "camera or microphone" : "microphone"} was found.`,
+    );
+  }
 }
 
 export function formatSeconds(total: number): string {
