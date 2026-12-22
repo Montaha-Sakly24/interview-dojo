@@ -6,12 +6,15 @@
                                                                    └→ END when all topics are done
 
 - plan, ask: Interviewer agent      - evaluate: Evaluator agent
+- ask first retrieves similar questions from the question bank (RAG), if a
+  retriever is given; follow-ups don't, they dig into the last answer instead.
 - coach: Coach agent                - decide_next: plain code (adaptive routing)
 - wait_for_answer pauses the graph with `interrupt()`. The checkpointer saves
   the state, the HTTP request returns, and the next request resumes the graph
   with the candidate's answer (`Command(resume=answer)`).
 """
 
+import logging
 from typing import Any
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -20,9 +23,14 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
 
 from dojo.ai.interview.agents import InterviewAgents, InterviewContext
+from dojo.ai.interview.references import QuestionRetriever, ReferenceQuestion
 from dojo.ai.interview.schemas import Evaluation
 from dojo.ai.interview.settings import InterviewSettings
 from dojo.ai.interview.state import InterviewState, Turn
+
+logger = logging.getLogger(__name__)
+
+REFERENCES_PER_QUESTION = 3
 
 # Used if the model returns no usable plan.
 FALLBACK_TOPICS = [
@@ -75,7 +83,9 @@ def clean_topics(raw_topics: list[str], count: int, language: str = "en") -> lis
 
 
 def build_interview_graph(
-    agents: InterviewAgents, checkpointer: BaseCheckpointSaver
+    agents: InterviewAgents,
+    checkpointer: BaseCheckpointSaver,
+    retriever: QuestionRetriever | None = None,
 ) -> CompiledStateGraph:
     def context(state: InterviewState) -> InterviewContext:
         return InterviewContext(
@@ -100,14 +110,48 @@ def build_interview_graph(
         topics = [*chosen, *extra][:count]
         return {"topics": topics, "topic_index": 0, "follow_up_pending": False, "turns": []}
 
+    def references_for(state: InterviewState, topic: str) -> list[ReferenceQuestion]:
+        """The closest bank questions, or none: retrieval must never stop an interview."""
+        if retriever is None:
+            return []
+        settings = context(state).settings
+        used = [i for turn in state["turns"] for i in turn.get("reference_ids", [])]
+        interview_type = settings.interview_type
+        try:
+            # The topic alone: adding the job title to the query drowned the topic
+            # (measured: the right question fell from rank 1 to rank 7).
+            return retriever.similar(
+                topic,
+                category=None if interview_type == "mixed" else str(interview_type),
+                difficulty=str(settings.difficulty),
+                language=str(settings.language),
+                exclude=used,  # don't inspire two questions with the same reference
+                limit=REFERENCES_PER_QUESTION,
+            )
+        except Exception:
+            logger.warning(
+                "Question bank retrieval failed, asking without references", exc_info=True
+            )
+            return []
+
     def ask(state: InterviewState) -> dict[str, Any]:
         turns = state["turns"]
         follow_up = state["follow_up_pending"]
         topic = state["topics"][state["topic_index"]]
+        references = [] if follow_up else references_for(state, topic)
         question = agents.ask(
-            context(state), topic, turns, follow_up_on=turns[-1] if follow_up else None
+            context(state),
+            topic,
+            turns,
+            follow_up_on=turns[-1] if follow_up else None,
+            references=references,
         )
-        turn: Turn = {"topic": topic, "question": question.question, "is_follow_up": follow_up}
+        turn: Turn = {
+            "topic": topic,
+            "question": question.question,
+            "is_follow_up": follow_up,
+            "reference_ids": [r.id for r in references],
+        }
         return {"turns": [*turns, turn]}
 
     def wait_for_answer(state: InterviewState) -> dict[str, Any]:

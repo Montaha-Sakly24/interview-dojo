@@ -18,6 +18,7 @@ from sqlalchemy.engine import make_url
 
 from dojo.ai.interview.agents import InterviewAgents, LLMInterviewAgents
 from dojo.ai.interview.graph import build_interview_graph
+from dojo.ai.interview.references import QuestionRetriever
 from dojo.ai.interview.settings import InterviewSettings
 from dojo.ai.interview.state import Turn
 from dojo.core.config import get_settings
@@ -37,8 +38,13 @@ class EngineStep:
 
 
 class InterviewEngine:
-    def __init__(self, agents: InterviewAgents, checkpointer: BaseCheckpointSaver) -> None:
-        self.graph = build_interview_graph(agents, checkpointer)
+    def __init__(
+        self,
+        agents: InterviewAgents,
+        checkpointer: BaseCheckpointSaver,
+        retriever: QuestionRetriever | None = None,
+    ) -> None:
+        self.graph = build_interview_graph(agents, checkpointer, retriever)
 
     def start(
         self,
@@ -111,7 +117,12 @@ def get_interview_engine() -> InterviewEngine:
         max_size=10,
         open=True,
     )
-    return InterviewEngine(LLMInterviewAgents(), PostgresSaver(_pool))
+    from dojo.ai.embeddings import get_embedder, translate_to_english
+    from dojo.core.database import SessionLocal
+    from dojo.modules.question_bank.retriever import BankRetriever
+
+    retriever = BankRetriever(SessionLocal, get_embedder(), translate_to_english)
+    return InterviewEngine(LLMInterviewAgents(), PostgresSaver(_pool), retriever)
 
 
 def close_interview_engine() -> None:

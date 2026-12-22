@@ -13,6 +13,7 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel
 
+from dojo.ai.interview.references import ReferenceQuestion, format_references
 from dojo.ai.interview.schemas import Evaluation, Feedback, InterviewPlan, Question
 from dojo.ai.interview.settings import LANGUAGE_NAMES, InterviewSettings, Language
 from dojo.ai.interview.state import Turn
@@ -64,7 +65,12 @@ class InterviewAgents(Protocol):
     def plan(self, ctx: InterviewContext, count: int) -> InterviewPlan: ...
 
     def ask(
-        self, ctx: InterviewContext, topic: str, transcript: list[Turn], follow_up_on: Turn | None
+        self,
+        ctx: InterviewContext,
+        topic: str,
+        transcript: list[Turn],
+        follow_up_on: Turn | None,
+        references: list[ReferenceQuestion] | None = None,
     ) -> Question: ...
 
     def evaluate(self, ctx: InterviewContext, question: str, answer: str) -> Evaluation: ...
@@ -117,7 +123,12 @@ class Interviewer:
         return InterviewPlan(topics=plan.topics[:count])
 
     def ask(
-        self, ctx: InterviewContext, topic: str, transcript: list[Turn], follow_up_on: Turn | None
+        self,
+        ctx: InterviewContext,
+        topic: str,
+        transcript: list[Turn],
+        follow_up_on: Turn | None,
+        references: list[ReferenceQuestion] | None = None,
     ) -> Question:
         instruction = ""
         if follow_up_on is not None:
@@ -134,6 +145,7 @@ class Interviewer:
             job=ctx.job_text(),
             candidate=ctx.candidate_text(),
             transcript=format_transcript(transcript[-6:]),  # recent context only
+            references=format_references(references or []) or "None.",
             topic=topic,
         )
 
@@ -190,9 +202,14 @@ class LLMInterviewAgents:
         return self.interviewer.plan(ctx, count)
 
     def ask(
-        self, ctx: InterviewContext, topic: str, transcript: list[Turn], follow_up_on: Turn | None
+        self,
+        ctx: InterviewContext,
+        topic: str,
+        transcript: list[Turn],
+        follow_up_on: Turn | None,
+        references: list[ReferenceQuestion] | None = None,
     ) -> Question:
-        return self.interviewer.ask(ctx, topic, transcript, follow_up_on)
+        return self.interviewer.ask(ctx, topic, transcript, follow_up_on, references)
 
     def evaluate(self, ctx: InterviewContext, question: str, answer: str) -> Evaluation:
         return self.evaluator.evaluate(ctx, question, answer)
