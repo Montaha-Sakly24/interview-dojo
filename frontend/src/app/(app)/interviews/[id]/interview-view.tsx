@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button, ButtonLink, ErrorBox, ScoreBadge, Spinner, StatusBadge } from "@/components/ui";
 import { ApiError, api, json } from "@/lib/api";
+import { DIFFICULTY_LABELS, LANGUAGE_LABELS, MODE_LABELS, TYPE_LABELS } from "@/lib/format";
 import { CRITERIA, type Interview, type Turn } from "@/lib/types";
 
 export function InterviewView() {
@@ -29,9 +30,10 @@ export function InterviewView() {
     bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [interview?.turns.length, pendingAnswer]);
 
-  async function submit() {
+  const submit = useCallback(async (force = false) => {
     const question = interview?.current_question;
-    const text = answer.trim();
+    // When the timer runs out, send what was typed, even nothing.
+    const text = answer.trim() || (force ? "(No answer: time ran out.)" : "");
     if (!question || !text || pendingAnswer) return;
     setPendingAnswer(text);
     setAnswer("");
@@ -48,7 +50,7 @@ export function InterviewView() {
     } finally {
       setPendingAnswer(null);
     }
-  }
+  }, [answer, id, interview, pendingAnswer]);
 
   async function generateReport() {
     setBusy("report");
@@ -78,6 +80,7 @@ export function InterviewView() {
 
   const current = interview.current_question;
   const answered = interview.turns.filter((t) => t.answer !== null);
+  const liveFeedback = interview.mode === "practice";
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -87,6 +90,14 @@ export function InterviewView() {
             <h1 className="text-2xl font-semibold">Interview</h1>
             <StatusBadge status={interview.status} />
           </div>
+          <p className="mt-1 text-xs text-slate-500">
+            {[
+              TYPE_LABELS[interview.interview_type],
+              DIFFICULTY_LABELS[interview.difficulty],
+              MODE_LABELS[interview.mode],
+              LANGUAGE_LABELS[interview.language],
+            ].join(" · ")}
+          </p>
           <TopicProgress interview={interview} />
         </div>
         {interview.status === "in_progress" && (
@@ -98,15 +109,34 @@ export function InterviewView() {
 
       <ol className="space-y-6">
         {interview.turns.map((turn) => (
-          <TurnBlock key={turn.position} turn={turn} pendingAnswer={turn === current ? pendingAnswer : null} />
+          <TurnBlock
+            key={turn.position}
+            turn={turn}
+            // current_question is a copy of the last turn in the JSON: compare positions, not objects.
+            pendingAnswer={turn.position === current?.position ? pendingAnswer : null}
+            liveFeedback={liveFeedback}
+          />
         ))}
       </ol>
 
       <div ref={bottom} className="mt-6 space-y-4">
         <ErrorBox error={error} />
 
+        {!liveFeedback && interview.status === "in_progress" && (
+          <p className="text-xs text-slate-500">
+            {MODE_LABELS[interview.mode]} mode: scores and coaching are revealed when the interview ends.
+          </p>
+        )}
+
         {current && !pendingAnswer && (
           <div className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+            {interview.answer_time_limit && (
+              <Countdown
+                key={current.position}
+                seconds={interview.answer_time_limit}
+                onExpire={() => submit(true)}
+              />
+            )}
             <textarea
               value={answer}
               onChange={(e) => setAnswer(e.target.value)}
@@ -121,7 +151,7 @@ export function InterviewView() {
             />
             <div className="mt-3 flex items-center justify-between">
               <span className="text-xs text-slate-400">{answer.length}/5000 · Ctrl+Enter to send</span>
-              <Button onClick={submit} disabled={!answer.trim()}>
+              <Button onClick={() => submit()} disabled={!answer.trim()}>
                 Send answer
               </Button>
             </div>
@@ -177,7 +207,15 @@ function TopicProgress({ interview }: { interview: Interview }) {
   );
 }
 
-function TurnBlock({ turn, pendingAnswer }: { turn: Turn; pendingAnswer: string | null }) {
+function TurnBlock({
+  turn,
+  pendingAnswer,
+  liveFeedback,
+}: {
+  turn: Turn;
+  pendingAnswer: string | null;
+  liveFeedback: boolean;
+}) {
   const answer = turn.answer ?? pendingAnswer;
   return (
     <li className="space-y-3">
@@ -205,7 +243,10 @@ function TurnBlock({ turn, pendingAnswer }: { turn: Turn; pendingAnswer: string 
 
       {pendingAnswer && (
         <p className="flex items-center gap-2 pl-11 text-sm text-slate-500">
-          <Spinner /> The Evaluator is scoring your answer and the Coach is writing feedback…
+          <Spinner />
+          {liveFeedback
+            ? "The Evaluator is scoring your answer and the Coach is writing feedback…"
+            : "The Interviewer is preparing the next question…"}
         </p>
       )}
 
@@ -253,5 +294,47 @@ function Avatar({ label, className }: { label: string; className: string }) {
     <span className={`flex size-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${className}`}>
       {label}
     </span>
+  );
+}
+
+/** Counts down the time left for the current answer; calls onExpire once at zero. */
+function Countdown({ seconds, onExpire }: { seconds: number; onExpire: () => void }) {
+  const [left, setLeft] = useState(seconds);
+  const expire = useRef(onExpire);
+  useEffect(() => {
+    expire.current = onExpire;
+  });
+
+  useEffect(() => {
+    const end = Date.now() + seconds * 1000;
+    const timer = setInterval(() => {
+      const remaining = Math.max(0, Math.round((end - Date.now()) / 1000));
+      setLeft(remaining);
+      if (remaining === 0) {
+        clearInterval(timer);
+        expire.current();
+      }
+    }, 250);
+    return () => clearInterval(timer);
+  }, [seconds]);
+
+  const urgent = left <= 30;
+  const minutes = Math.floor(left / 60);
+  const secs = String(left % 60).padStart(2, "0");
+  return (
+    <div className="mb-3">
+      <div className="mb-1 flex justify-between text-xs">
+        <span className="text-slate-500">Time left for this answer</span>
+        <span role="timer" aria-live={urgent ? "assertive" : "off"} className={`font-semibold tabular-nums ${urgent ? "text-rose-600" : "text-slate-700"}`}>
+          {minutes}:{secs}
+        </span>
+      </div>
+      <div className="h-1.5 rounded-full bg-slate-100">
+        <div
+          className={`h-1.5 rounded-full transition-[width] duration-300 ${urgent ? "bg-rose-500" : "bg-indigo-500"}`}
+          style={{ width: `${(left / seconds) * 100}%` }}
+        />
+      </div>
+    </div>
   );
 }
