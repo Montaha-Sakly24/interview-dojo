@@ -98,6 +98,74 @@ jobs:
       - name: Build
         run: npm run build
 
+  e2e:
+    name: End-to-end (Playwright)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: dojo
+          POSTGRES_PASSWORD: dojo
+          POSTGRES_DB: dojo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dojo"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql+psycopg://dojo:dojo@localhost:5432/dojo
+      JWT_SECRET_KEY: ci-only-secret-not-used-anywhere-else
+      AI_BACKEND: offline # deterministic stand-ins: no Ollama, no Whisper
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Prepare the API
+        working-directory: backend
+        run: |
+          uv sync --locked
+          uv run alembic upgrade head
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      # Playwright starts the API (port 8001) and a production build of the app (3001).
+      - name: Run the end-to-end tests
+        run: npx playwright test
+
+      - name: Keep the report and traces of a failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+          retention-days: 7
+
   docker:
     name: Docker stack (build, start, smoke test)
     runs-on: ubuntu-latest
