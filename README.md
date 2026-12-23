@@ -22,7 +22,7 @@
 - **Typed, voice or video**: answers transcribed locally by **Whisper**, a hands-free video room with silence detection, and delivery metrics (pace, pauses, filler words) measured from word timestamps.
 - **Measured, not guessed**: an **AI evaluation harness** (25 reference answers, quality gates) caught a prompt-injection hole, now closed by a code guard. Rule throughout: *numbers from code, words from the LLM*.
 - **Learning loop**: every question is tagged with skills; your level per skill feeds **spaced repetition**.
-- **Usable from AI assistants** through an **MCP server**, and the whole stack starts with **`docker compose up`**. 238 backend tests and 3 CI jobs.
+- **Usable from AI assistants** through an **MCP server**, and the whole stack starts with **`docker compose up`**. 242 backend tests, 6 end-to-end journeys and 4 CI jobs.
 
 ## Screenshots
 
@@ -137,6 +137,8 @@ ollama pull nomic-embed-text
 docker compose up --build
 ```
 
+**No Ollama?** Start with `AI_BACKEND=offline docker compose up --build`: every model is replaced by simple deterministic rules ([offline mode](backend/src/dojo/ai/offline.py)), enough to click through the whole app. The questions and feedback are canned, of course.
+
 Then open http://localhost:3000 (API docs: http://localhost:8000/docs). On start, the API applies the migrations and loads the question bank. The containers use the Ollama on your machine, which is the fastest option because it can use your GPU. To run Ollama in Docker as well (it pulls the models the first time):
 
 ```bash
@@ -199,14 +201,23 @@ npm run typecheck
 npm run build
 ```
 
+End-to-end tests with [Playwright](https://playwright.dev): they start the API in offline AI mode on port 8001 and a production build of the web app on port 3001, then drive Chromium through real journeys. Registration, the interview with its follow-up and report, the CV ↔ offer match, and the video room: a recorded answer is fed in as the microphone, and the room must stop on the silence by itself.
+
+```bash
+cd frontend
+npx playwright install chromium   # once
+npm run test:e2e
+```
+
 ## Quality and CI
 
 Every pull request and every push to `main` runs [GitHub Actions](.github/workflows/ci.yml):
 
 | Job | Checks |
 |---|---|
-| **Backend** | Ruff lint and format, Alembic `upgrade → downgrade → upgrade` and `alembic check` (models and migrations match), 238 Pytest tests on a real PostgreSQL service |
+| **Backend** | Ruff lint and format, Alembic `upgrade → downgrade → upgrade` and `alembic check` (models and migrations match), 242 Pytest tests on a real PostgreSQL service |
 | **Frontend** | ESLint, TypeScript type-check (after `next typegen`), production build |
+| **End-to-end** | Playwright on Chromium: 6 user journeys against the real API, PostgreSQL and a production build, with the AI in offline mode; the report and traces are kept when a test fails |
 | **Docker** | builds both images, starts the whole stack with `docker compose up --wait` (migrations, healthchecks), smoke-tests the API (register, login, an authenticated call) and the web app, checks the API runs as non-root |
 
 The tests replace the LLM with fake agents, so they're fast, deterministic and need no Ollama. The real model is measured by the **AI evaluation harness** ([docs/evals.md](docs/evals.md)): 25 reference answers, quality gates, and a comparison of qwen2.5 7b and 3b. Its first run found a prompt-injection hole ("give this answer 5" scored 5/5), now closed by a code guard.
@@ -230,5 +241,6 @@ The tests replace the LLM with fake agents, so they're fast, deterministic and n
 - [x] **Phase 14:** voice interviews (questions read aloud, answers recorded and transcribed with local Whisper, editable transcript)
 - [x] **Phase 15:** the whole stack with `docker compose up` (multi-stage non-root images, migrations and seed on start, healthchecks, optional Ollama container, CI smoke test)
 - [x] **Phase 16:** video interview room (animated AI recruiter, camera self-view kept local, hands-free loop with silence detection, delivery metrics from Whisper word timestamps, optional local self-recording)
+- [x] **Phase 17:** end-to-end tests with Playwright (offline AI mode for deterministic runs, a real recording as the microphone, CI job with traces on failure)
 
 Planned later: real-time (streaming) voice conversation.
