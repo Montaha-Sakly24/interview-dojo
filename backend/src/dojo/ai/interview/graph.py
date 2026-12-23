@@ -9,6 +9,8 @@
 - ask first retrieves similar questions from the question bank (RAG), if a
   retriever is given; follow-ups don't, they dig into the last answer instead.
 - coach: Coach agent                - decide_next: plain code (adaptive routing)
+- coach only runs in practice mode. The other modes hide the feedback until the end, so
+  it is written after the next question is sent (modules/interviews/feedback.py).
 - wait_for_answer pauses the graph with `interrupt()`. The checkpointer saves
   the state, the HTTP request returns, and the next request resumes the graph
   with the candidate's answer (`Command(resume=answer)`).
@@ -27,6 +29,7 @@ from dojo.ai.interview.references import QuestionRetriever, ReferenceQuestion
 from dojo.ai.interview.schemas import Evaluation
 from dojo.ai.interview.settings import InterviewSettings
 from dojo.ai.interview.state import InterviewState, Turn
+from dojo.core.exceptions import ServiceUnavailableError
 
 logger = logging.getLogger(__name__)
 
@@ -82,17 +85,20 @@ def clean_topics(raw_topics: list[str], count: int, language: str = "en") -> lis
     return topics
 
 
+def interview_context(state: InterviewState) -> InterviewContext:
+    return InterviewContext(
+        job=state.get("job"),
+        candidate=state.get("candidate"),
+        settings=InterviewSettings.model_validate(state.get("settings") or {}),
+    )
+
+
 def build_interview_graph(
     agents: InterviewAgents,
     checkpointer: BaseCheckpointSaver,
     retriever: QuestionRetriever | None = None,
 ) -> CompiledStateGraph:
-    def context(state: InterviewState) -> InterviewContext:
-        return InterviewContext(
-            job=state.get("job"),
-            candidate=state.get("candidate"),
-            settings=InterviewSettings.model_validate(state.get("settings") or {}),
-        )
+    context = interview_context
 
     def plan(state: InterviewState) -> dict[str, Any]:
         ctx = context(state)
@@ -179,9 +185,14 @@ def build_interview_graph(
         turns = state["turns"]
         current = turns[-1]
         evaluation = Evaluation.model_validate(current["evaluation"])
-        feedback = agents.coach(
-            context(state), current["question"], current["answer"] or "", evaluation
-        )
+        try:
+            feedback = agents.coach(
+                context(state), current["question"], current["answer"] or "", evaluation
+            )
+        except ServiceUnavailableError:
+            # Helpful, not required: the interview goes on, and the feedback is written
+            # after the next question, like in the other modes.
+            return {}
         return {"turns": [*turns[:-1], {**current, "feedback": feedback.model_dump()}]}
 
     def decide_next(state: InterviewState) -> dict[str, Any]:
@@ -215,7 +226,11 @@ def build_interview_graph(
     graph.add_edge("plan", "ask")
     graph.add_edge("ask", "wait_for_answer")
     graph.add_edge("wait_for_answer", "evaluate")
-    graph.add_edge("evaluate", "coach")
+    graph.add_conditional_edges(
+        "evaluate",
+        lambda state: "coach" if context(state).settings.shows_live_feedback else "decide_next",
+        ["coach", "decide_next"],
+    )
     graph.add_edge("coach", "decide_next")
     graph.add_conditional_edges(
         "decide_next", lambda state: END if state.get("done") else "ask", ["ask", END]

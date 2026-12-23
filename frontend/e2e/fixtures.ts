@@ -38,15 +38,19 @@ export const test = base.extend<{ account: Account }>({
 
 export { expect };
 
-/** Start a typed practice interview from a role template. */
+/** Start an interview from a role template (typed practice by default). */
 export async function startInterview(
   page: import("@playwright/test").Page,
-  { topics = "1", format = "Typed" }: { topics?: string; format?: "Typed" | "Voice" | "Video" } = {},
+  {
+    topics = "1",
+    format = "Typed",
+    mode = "Practice",
+  }: { topics?: string; format?: "Typed" | "Voice" | "Video"; mode?: "Practice" | "Realistic" } = {},
 ) {
   await page.goto("/interviews/new");
   await page.getByRole("combobox").filter({ hasText: "No specific role" }).selectOption("template:backend-developer");
   await page.getByRole("combobox").filter({ hasText: /topics?$/ }).selectOption(topics);
-  await page.getByRole("button", { name: "Practice", exact: true }).click();
+  await page.getByRole("button", { name: mode, exact: true }).click();
   await page.getByRole("button", { name: format, exact: true }).click();
   await page.getByRole("button", { name: /^(Start the|Enter the)/ }).click();
 }

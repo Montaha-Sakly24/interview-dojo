@@ -97,7 +97,20 @@ Measured with the real models, on a laptop (16 threads, qwen2.5:7b on the GPU), 
 | Coach feedback, read aloud | 32 s |
 | Next question ready | 37 s, usually while the feedback is still being read |
 
-So the conversation is live, but the agents are not instant: a local 7B model writing the evaluation, then the feedback, is most of the wait. Streaming saves the last step only. A faster model or GPU would shorten the rest without changing the code.
+So the conversation is live, but the agents are not instant: a local 7B model writing the evaluation, then the feedback, is most of the wait. Streaming saves the last step only. A faster model or GPU would shorten the rest without changing the code. These times also move a lot with the laptop's power and temperature: on another day the same steps took about half as long.
+
+### Not waiting for hidden feedback
+
+Realistic and timed modes hide the feedback until the end, so making the candidate wait for it was pure loss. There, the Coach now runs after the next question was sent, while the candidate answers. Measured on 6 answers per mode, on that faster day:
+
+| Mode | Wait for the next question (mean, range) |
+|---|---|
+| Practice: Evaluator → **Coach** → Interviewer | 16.7 s (14.7 to 18.0) |
+| Realistic, timed: Evaluator → Interviewer, then the Coach | 12.9 s (9.7 to 19.9) |
+
+The gain is the Coach's own time, 5 to 6 s; the spread comes from the length of what the model writes.
+
+That measurement also caught the worst wait of all: the Coach once repeated the word "tips" until its token limit, 127 s, and returned broken JSON. The length limits are now in the JSON schema, which Ollama enforces while generating, so the text is always closed and valid. On a small sample, 1 call in 8 failed with the previous prompt, and 0 in 16 with the new prompt and limits. And if the Coach fails anyway, the interview goes on and the feedback is written later.
 
 Not included: interrupting the recruiter by voice. The browser's echo cancellation does not reliably remove its own speech synthesis, so the recruiter could interrupt itself. "Answer now" does it with a click.
 

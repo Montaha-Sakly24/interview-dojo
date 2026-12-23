@@ -23,7 +23,7 @@ import uuid
 from contextlib import suppress
 from typing import Any
 
-from anyio import from_thread
+from anyio import CancelScope, from_thread
 from fastapi import WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
@@ -36,6 +36,7 @@ from dojo.ai.speech import MAX_AUDIO_SECONDS, Transcriber
 from dojo.core.database import SessionFactory
 from dojo.core.exceptions import ConflictError, DojoError, InvalidInputError, UnauthorizedError
 from dojo.modules.auth.dependencies import get_current_user
+from dojo.modules.interviews.feedback import write_missing_feedback
 from dojo.modules.interviews.schemas import AnswerSubmit, InterviewRead, TranscriptionRead
 from dojo.modules.interviews.service import InterviewService
 
@@ -67,6 +68,7 @@ class LiveInterview:
         self.user_id: uuid.UUID | None = None
         self.take: CaptionStream | None = None  # the answer being spoken, if any
         self.captions: asyncio.Task | None = None
+        self.background: set[asyncio.Task] = set()  # hidden feedback being written
         self._sending = asyncio.Lock()
 
     async def run(self) -> None:
@@ -85,9 +87,13 @@ class LiveInterview:
         except WebSocketDisconnect:
             pass
         finally:
-            await self._stop_captions()
-            if warm_up:
-                warm_up.cancel()
+            # Shielded: when the connection itself is cancelled, the feedback being written
+            # must still be waited for, not left running with nobody watching it.
+            with CancelScope(shield=True):
+                await self._stop_captions()
+                if warm_up:
+                    warm_up.cancel()
+                await asyncio.gather(*self.background)
 
     # --- connection ----------------------------------------------------------
 
@@ -223,6 +229,11 @@ class LiveInterview:
             raise InvalidInputError("Send a position and an answer.") from exc
         interview = await run_in_threadpool(self._submit, answer)
         await self._send("interview", interview=interview.model_dump(mode="json"))
+        task = asyncio.create_task(
+            run_in_threadpool(write_missing_feedback, self.sessions, self.engine, self.interview_id)
+        )
+        self.background.add(task)
+        task.add_done_callback(self.background.discard)
 
     def _submit(self, answer: AnswerSubmit) -> InterviewRead:
         """Runs in a worker thread. If the client leaves meanwhile, the answer is still saved."""

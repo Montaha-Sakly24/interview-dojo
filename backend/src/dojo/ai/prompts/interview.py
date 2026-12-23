@@ -112,6 +112,7 @@ EVALUATION_PROMPT = ChatPromptTemplate.from_messages(
     ]
 )
 
+# No field name here: the model copied "`tips`" into its text, sometimes in an endless loop.
 COACH_PROMPT = ChatPromptTemplate.from_messages(
     [
         (
@@ -119,8 +120,9 @@ COACH_PROMPT = ChatPromptTemplate.from_messages(
             "You are the Coach, a supportive interview trainer. Using the evaluation, give "
             "the candidate specific, actionable feedback on this answer. Speak to the "
             "candidate directly ('you'), never with a placeholder like [Name]. Be encouraging "
-            "but honest. Put every suggestion in `tips`: each tip is one short sentence "
-            "that says what to add or change, not a model answer.\n{style}",
+            "but honest. In the feedback, say in two or three sentences how the "
+            "answer did. Suggestions go only in the tips: each tip "
+            "is one short sentence that says what to add or change, not a model answer.\n{style}",
         ),
         (
             "human",

@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, UploadFile, WebSocket, status
+from fastapi import APIRouter, BackgroundTasks, Depends, UploadFile, WebSocket, status
 
 from dojo.ai.interview.engine import InterviewEngine, get_interview_engine
 from dojo.ai.interview.templates import TEMPLATES
@@ -9,6 +9,7 @@ from dojo.ai.live import Captioner, get_captioner
 from dojo.ai.speech import MAX_AUDIO_BYTES, Transcriber, get_transcriber
 from dojo.core.database import DbSession, SessionFactory, get_session_factory
 from dojo.modules.auth.dependencies import CurrentUser
+from dojo.modules.interviews.feedback import write_missing_feedback
 from dojo.modules.interviews.live import LiveInterview
 from dojo.modules.interviews.schemas import (
     AnswerSubmit,
@@ -31,6 +32,8 @@ def get_interview_service(
 
 
 Service = Annotated[InterviewService, Depends(get_interview_service)]
+Engine = Annotated[InterviewEngine, Depends(get_interview_engine)]
+Sessions = Annotated[SessionFactory, Depends(get_session_factory)]
 
 
 @router.get("/templates", response_model=list[RoleTemplateRead])
@@ -47,11 +50,20 @@ def start_interview(data: InterviewCreate, user: CurrentUser, service: Service) 
 
 @router.post("/{interview_id}/answers", response_model=InterviewRead)
 def answer_question(
-    interview_id: uuid.UUID, data: AnswerSubmit, user: CurrentUser, service: Service
+    interview_id: uuid.UUID,
+    data: AnswerSubmit,
+    user: CurrentUser,
+    service: Service,
+    sessions: Sessions,
+    engine: Engine,
+    background: BackgroundTasks,
 ) -> InterviewRead:
     """Answer the current question. Returns its evaluation, the coach's feedback,
-    and the next question, or a completed interview."""
-    return InterviewRead.model_validate(service.answer(user.id, interview_id, data))
+    and the next question, or a completed interview. In the modes that hide the feedback,
+    it is written after this response: at the end, the last ones may take a moment."""
+    interview = service.answer(user.id, interview_id, data)
+    background.add_task(write_missing_feedback, sessions, engine, interview_id)
+    return InterviewRead.model_validate(interview)
 
 
 @router.post("/{interview_id}/transcribe", response_model=TranscriptionRead)
@@ -82,8 +94,8 @@ def transcribe_answer(
 async def live_interview(
     socket: WebSocket,
     interview_id: uuid.UUID,
-    sessions: Annotated[SessionFactory, Depends(get_session_factory)],
-    engine: Annotated[InterviewEngine, Depends(get_interview_engine)],
+    sessions: Sessions,
+    engine: Engine,
     transcriber: Annotated[Transcriber, Depends(get_transcriber)],
     captioner: Annotated[Captioner, Depends(get_captioner)],
 ) -> None:

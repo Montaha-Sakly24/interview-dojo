@@ -59,19 +59,33 @@ class Evaluation(BaseModel):
     )
 
 
+# Limits for the model, in the JSON schema only: Ollama's grammar then forces it to close
+# the text, so a small model that starts looping still returns valid JSON, quickly.
+# They are not validation rules: feedback saved before them must stay readable.
+MAX_FEEDBACK_CHARS = 450
+MAX_TIP_CHARS = 220
+
+
 class Feedback(BaseModel):
     """Coach agent, once per answer."""
 
     feedback: str = Field(
-        description="Two or three complete, encouraging sentences. Put advice in tips, not here."
+        description="Two or three complete, encouraging sentences. Put advice in tips, not here.",
+        json_schema_extra={"maxLength": MAX_FEEDBACK_CHARS},
     )
     tips: list[str] = Field(
-        description="1 to 3 concrete ways to improve this answer, each one sentence (max 25 words)"
+        description="1 to 3 concrete ways to improve this answer, each one sentence (max 25 words)",
+        json_schema_extra={
+            "maxItems": 3,
+            "items": {"type": "string", "maxLength": MAX_TIP_CHARS},
+        },
     )
 
     @field_validator("feedback")
     @classmethod
     def _clean_feedback(cls, text: str) -> str:
+        if len(text) >= MAX_FEEDBACK_CHARS:  # cut by the limit: end on a whole sentence
+            text = re.sub(r"(?<=[.!?])\s[^.!?]*$", "", text)
         return clean_coach_text(text)
 
     @field_validator("tips")

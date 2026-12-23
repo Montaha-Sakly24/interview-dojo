@@ -33,3 +33,21 @@ test("a practice interview: feedback, a follow-up, then the report", async ({ pa
   await expect(page.getByText(/answers? · /).first()).toBeVisible();
   expect(account.email).toContain("@example.com");
 });
+
+test("a realistic interview: nothing until the end, then all the feedback", async ({ page, account }) => {
+  await startInterview(page, { topics: "1", mode: "Realistic" });
+  await page.getByPlaceholder(/Type your answer/).fill("I used it a bit.");
+  await page.getByRole("button", { name: "Send answer" }).click();
+  await expect(page.getByText(/Can you give a concrete example about/)).toBeVisible();
+  await expect(page.getByText("Overall")).toHaveCount(0);
+
+  await page.getByPlaceholder(/Type your answer/).fill(STRONG);
+  await page.getByRole("button", { name: "Send answer" }).click();
+  await expect(page.getByRole("button", { name: "Generate my report" })).toBeVisible();
+
+  // The feedback is written after the response: the page picks it up without a reload.
+  await expect(page.getByText("A good start, but too short to show what you know.")).toBeVisible();
+  await expect(page.getByText("Well explained, with a concrete example.")).toBeVisible();
+  await expect(page.getByText(/The Coach is writing/)).toHaveCount(0);
+  expect(account.email).toBeTruthy();
+});

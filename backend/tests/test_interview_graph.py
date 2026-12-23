@@ -239,3 +239,25 @@ def test_retrieval_failure_never_stops_the_interview() -> None:
 
     assert step.next_question["question"] == "Question about Python basics?"
     assert agents.references == [[]]
+
+
+def test_coach_output_is_bounded_in_the_schema_sent_to_the_model() -> None:
+    """Seen live: the model looped on one word for two minutes, then returned broken JSON."""
+    from dojo.ai.interview.schemas import MAX_FEEDBACK_CHARS, Feedback
+
+    fields = Feedback.model_json_schema()["properties"]
+    assert fields["feedback"]["maxLength"] == MAX_FEEDBACK_CHARS
+    assert fields["tips"]["maxItems"] == 3
+    assert fields["tips"]["items"]["maxLength"] > 0
+
+
+def test_coach_feedback_cut_by_the_limit_ends_on_a_whole_sentence() -> None:
+    from dojo.ai.interview.schemas import Feedback
+
+    whole = "You explained the index well. " * 15
+    cut = Feedback(feedback=(whole + "You could also have ment").ljust(460, "x"), tips=[])
+    assert cut.feedback == whole.strip()
+
+    # Feedback saved before the limit existed is still readable, and complete.
+    old = "You explained the index well. " * 30
+    assert Feedback(feedback=old, tips=[]).feedback == old.strip()

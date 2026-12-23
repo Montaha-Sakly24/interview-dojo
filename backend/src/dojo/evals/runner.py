@@ -7,7 +7,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Protocol
 
-from dojo.ai.interview.agents import Coach, Evaluator, InterviewContext
+from dojo.ai.interview.agents import COACH_MAX_TOKENS, Coach, Evaluator, InterviewContext
 from dojo.ai.interview.schemas import Evaluation, Feedback
 from dojo.ai.interview.settings import InterviewSettings, Language
 from dojo.ai.llm.client import get_chat_model
@@ -34,7 +34,9 @@ class OllamaEvalAgents:
 
     def __init__(self, model: str) -> None:
         self.evaluator = Evaluator(get_chat_model(temperature=0.0, model=model))
-        self.coach_agent = Coach(get_chat_model(temperature=0.3, model=model))
+        self.coach_agent = Coach(
+            get_chat_model(temperature=0.3, model=model, max_tokens=COACH_MAX_TOKENS)
+        )
 
     def evaluate(self, ctx: InterviewContext, question: str, answer: str) -> Evaluation:
         return self.evaluator.evaluate(ctx, question, answer)
