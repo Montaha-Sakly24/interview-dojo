@@ -5,6 +5,7 @@ thread_id = interview id. So an interview paused on a question survives a
 server restart, and any API worker can resume it.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any
@@ -22,6 +23,10 @@ from dojo.ai.interview.references import QuestionRetriever
 from dojo.ai.interview.settings import InterviewSettings
 from dojo.ai.interview.state import Turn
 from dojo.core.config import get_settings
+
+# Called with the node that just finished ("evaluate", "coach") and the turn it updated.
+ProgressCallback = Callable[[str, Turn], None]
+REPORTED_NODES = ("evaluate", "coach")
 
 
 @dataclass
@@ -63,7 +68,14 @@ class InterviewEngine:
         }
         return self._step(self.graph.invoke(state, self._config(thread_id)))
 
-    def answer(self, thread_id: str, answer: str) -> EngineStep:
+    def answer(
+        self, thread_id: str, answer: str, on_progress: ProgressCallback | None = None
+    ) -> EngineStep:
+        """Resume the graph with the answer, up to the next question (or the end).
+
+        Three agents run in turn, which takes a while: `on_progress` gets each result as
+        soon as it exists, so a live client can read the feedback aloud meanwhile.
+        """
         config = self._config(thread_id)
         if self.graph.get_state(config).interrupts:
             command: Command | None = Command(resume=answer)
@@ -71,7 +83,15 @@ class InterviewEngine:
             # A previous call failed midway (e.g. Ollama crashed during evaluation).
             # The answer is already in the checkpoint: continue where it stopped.
             command = None
-        return self._step(self.graph.invoke(command, config))
+        if on_progress is None:
+            return self._step(self.graph.invoke(command, config))
+
+        for update in self.graph.stream(command, config, stream_mode="updates"):
+            for node in REPORTED_NODES:
+                if node in update:
+                    on_progress(node, update[node]["turns"][-1])
+        snapshot = self.graph.get_state(config)
+        return self._step({**snapshot.values, "__interrupt__": snapshot.interrupts})
 
     @staticmethod
     def _config(thread_id: str) -> dict[str, Any]:
