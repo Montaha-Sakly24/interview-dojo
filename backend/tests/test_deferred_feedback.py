@@ -1,5 +1,7 @@
 """Modes that hide the feedback: the candidate gets the next question without waiting for it."""
 
+import time
+
 import pytest
 from fastapi.testclient import TestClient
 from langgraph.checkpoint.memory import InMemorySaver
@@ -9,6 +11,7 @@ from dojo.ai.live import get_captioner
 from dojo.ai.reports import get_report_writer
 from dojo.ai.speech import get_transcriber
 from dojo.core.exceptions import ServiceUnavailableError
+from dojo.modules.interviews import live
 from tests.fake_agents import FakeInterviewAgents
 from tests.test_live import FakeCaptioner, authenticate, connect, receive_until
 from tests.test_reports import FakeReportWriter
@@ -164,6 +167,28 @@ def test_it_works_the_same_over_the_live_connection(
         reply, _ = receive_until(socket, "interview")
     assert reply["interview"]["status"] == "completed"
 
+    assert feedbacks(client, auth_headers, interview) == [True]
+
+
+def test_closing_the_connection_waits_for_the_feedback_being_written(
+    client: TestClient, auth_headers: dict, agents: LoggingAgents, monkeypatch
+) -> None:
+    """It used to run on by itself, sharing the database with whatever came next."""
+    write, done = live.write_missing_feedback, []
+
+    def slow_write(*args) -> None:
+        time.sleep(0.2)
+        write(*args)
+        done.append(True)
+
+    monkeypatch.setattr(live, "write_missing_feedback", slow_write)
+    interview = start(client, auth_headers, mode="realistic")
+    with connect(client, interview["id"]) as socket:
+        authenticate(socket, auth_headers)
+        socket.send_json({"type": "answer", "position": 1, "answer": "An index."})
+        receive_until(socket, "interview")
+
+    assert done
     assert feedbacks(client, auth_headers, interview) == [True]
 
 

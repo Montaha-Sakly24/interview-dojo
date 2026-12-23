@@ -17,6 +17,7 @@ jobs:
   backend:
     name: Backend (lint, migrations, tests)
     runs-on: ubuntu-latest
+    timeout-minutes: 10 # normally 1 to 2: a hung test must not run for hours
     defaults:
       run:
         working-directory: backend
@@ -72,6 +73,7 @@ jobs:
   frontend:
     name: Frontend (lint, type-check, build)
     runs-on: ubuntu-latest
+    timeout-minutes: 10 # normally 1 to 2: a hung test must not run for hours
     defaults:
       run:
         working-directory: frontend
@@ -101,6 +103,7 @@ jobs:
   e2e:
     name: End-to-end (Playwright)
     runs-on: ubuntu-latest
+    timeout-minutes: 10 # normally 1 to 2: a hung test must not run for hours
     defaults:
       run:
         working-directory: frontend
@@ -169,6 +172,7 @@ jobs:
   docker:
     name: Docker stack (build, start, smoke test)
     runs-on: ubuntu-latest
+    timeout-minutes: 10 # normally 1 to 2: a hung test must not run for hours
     steps:
       - uses: actions/checkout@v4
 

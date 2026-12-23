@@ -23,7 +23,7 @@ import uuid
 from contextlib import suppress
 from typing import Any
 
-from anyio import from_thread
+from anyio import CancelScope, from_thread
 from fastapi import WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
@@ -87,10 +87,13 @@ class LiveInterview:
         except WebSocketDisconnect:
             pass
         finally:
-            await self._stop_captions()
-            if warm_up:
-                warm_up.cancel()
-            await asyncio.gather(*self.background)  # finish writing, even if the client left
+            # Shielded: when the connection itself is cancelled, the feedback being written
+            # must still be waited for, not left running with nobody watching it.
+            with CancelScope(shield=True):
+                await self._stop_captions()
+                if warm_up:
+                    warm_up.cancel()
+                await asyncio.gather(*self.background)
 
     # --- connection ----------------------------------------------------------
 
