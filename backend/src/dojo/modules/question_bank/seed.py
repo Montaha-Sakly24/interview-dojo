@@ -74,7 +74,13 @@ def main() -> None:
     args = parser.parse_args()
 
     from dojo.ai.embeddings import get_embedder
+    from dojo.core.config import get_settings
     from dojo.core.database import SessionLocal
+
+    if get_settings().ai_backend == "offline":
+        # Offline vectors would replace the real ones (another model name).
+        print("offline AI: the question bank is left unchanged")
+        return
 
     with SessionLocal() as db:
         result = seed_questions(db, get_embedder(), load_seed(), reembed=args.reembed)

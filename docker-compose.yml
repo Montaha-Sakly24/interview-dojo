@@ -33,6 +33,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://dojo:${POSTGRES_PASSWORD:-dojo}@db:5432/dojo
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      AI_BACKEND: ${AI_BACKEND:-ollama}  # "offline": try the app without Ollama
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-only-secret-change-me-in-production-0123456789}
       CORS_ORIGINS: '["http://localhost:3000"]'
     ports:

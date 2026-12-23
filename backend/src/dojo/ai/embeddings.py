@@ -54,6 +54,10 @@ class OllamaEmbedder:
 def get_embedder() -> Embedder:
     """FastAPI dependency; tests override it with a deterministic fake."""
     settings = get_settings()
+    if settings.ai_backend == "offline":
+        from dojo.ai.offline import OfflineEmbedder
+
+        return OfflineEmbedder()
     return OllamaEmbedder(settings.ollama_embedding_model, settings.ollama_base_url)
 
 

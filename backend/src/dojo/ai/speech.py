@@ -98,4 +98,8 @@ class WhisperTranscriber:
 
 @lru_cache
 def get_transcriber() -> Transcriber:
+    if get_settings().ai_backend == "offline":
+        from dojo.ai.offline import OfflineTranscriber
+
+        return OfflineTranscriber()
     return WhisperTranscriber(get_settings().whisper_model)

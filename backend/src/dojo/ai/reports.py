@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, field_validator
 from dojo.ai.interview.settings import LANGUAGE_NAMES, Language
 from dojo.ai.llm.client import get_chat_model
 from dojo.ai.text import clean_coach_text
+from dojo.core.config import get_settings
 from dojo.core.exceptions import ServiceUnavailableError
 
 logger = logging.getLogger(__name__)
@@ -122,4 +123,8 @@ def _format(transcript: list[dict[str, Any]]) -> str:
 
 def get_report_writer() -> ReportWriter:
     """FastAPI dependency; tests override it with a fake."""
+    if get_settings().ai_backend == "offline":
+        from dojo.ai.offline import OfflineReportWriter
+
+        return OfflineReportWriter()
     return LLMReportWriter()

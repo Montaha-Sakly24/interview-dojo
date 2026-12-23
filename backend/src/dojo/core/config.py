@@ -1,6 +1,7 @@
 """Application settings, loaded from environment variables and the .env file."""
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -28,6 +29,10 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 7
 
+    # "offline": deterministic stand-ins instead of every model (end-to-end tests,
+    # trying the app without Ollama). See dojo/ai/offline.py.
+    ai_backend: Literal["ollama", "offline"] = "ollama"
+
     # LLM (local Ollama)
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "qwen2.5:7b"
@@ -45,6 +50,8 @@ class Settings(BaseSettings):
     def _require_real_secret_in_production(self) -> "Settings":
         if self.environment == "production" and self.jwt_secret_key == DEV_JWT_SECRET:
             raise ValueError("JWT_SECRET_KEY must be set in production.")
+        if self.environment == "production" and self.ai_backend == "offline":
+            raise ValueError("AI_BACKEND=offline is for tests and demos, not production.")
         return self
 
 

@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from dojo.ai.llm.client import get_chat_model
 from dojo.ai.prompts.analysis import CV_ANALYSIS_PROMPT, JOB_ANALYSIS_PROMPT
 from dojo.ai.schemas import CandidateProfile, JobRequirements
+from dojo.core.config import get_settings
 from dojo.core.exceptions import ServiceUnavailableError
 
 logger = logging.getLogger(__name__)
@@ -52,4 +53,8 @@ class LLMDocumentAnalyzer:
 
 def get_document_analyzer() -> DocumentAnalyzer:
     """FastAPI dependency; tests override it with a fake."""
+    if get_settings().ai_backend == "offline":
+        from dojo.ai.offline import OfflineAnalyzer
+
+        return OfflineAnalyzer()
     return LLMDocumentAnalyzer()
