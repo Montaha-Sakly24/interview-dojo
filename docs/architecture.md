@@ -36,7 +36,8 @@ stateDiagram-v2
     plan --> ask
     ask --> wait_for_answer
     wait_for_answer --> evaluate: candidate answers (resume)
-    evaluate --> coach
+    evaluate --> coach: practice mode
+    evaluate --> decide_next: realistic, timed
     coach --> decide_next
     decide_next --> ask: follow-up or next topic
     decide_next --> [*]: all topics done
@@ -72,7 +73,7 @@ The model gives a signal; deterministic rules decide. The flow stays predictable
 
 1. `POST /interviews` runs the graph until `wait_for_answer` calls `interrupt()`. The question is returned to the client.
 2. LangGraph's **PostgresSaver** stores the graph state in PostgreSQL, keyed by `thread_id = interview id`.
-3. `POST /interviews/{id}/answers` resumes the graph with `Command(resume=answer)`. It runs evaluate → coach → decide_next → ask and pauses again.
+3. `POST /interviews/{id}/answers` resumes the graph with `Command(resume=answer)`. It runs evaluate → coach → decide_next → ask and pauses again. In realistic and timed modes, which hide the feedback until the end, coach is skipped: the feedback is written after the response, while the candidate answers ([`feedback.py`](../backend/src/dojo/modules/interviews/feedback.py)). It fills in every missing feedback, so a crash or a failed call is repaired by the next answer or by the report.
 
 Consequences:
 - An interview survives a server restart, and any API worker can resume it.
