@@ -6,6 +6,7 @@ import wave
 import pytest
 from fastapi.testclient import TestClient
 from langgraph.checkpoint.memory import InMemorySaver
+from sqlalchemy.orm import Session
 from starlette.websockets import WebSocketDisconnect
 
 from dojo.ai.interview.engine import InterviewEngine, get_interview_engine
@@ -16,6 +17,7 @@ from dojo.ai.live import (
     get_captioner,
 )
 from dojo.ai.speech import get_transcriber
+from dojo.modules.interviews.schemas import InterviewRead
 from tests.conftest import login, register
 from tests.fake_agents import FakeInterviewAgents
 from tests.test_voice import FakeTranscriber, start
@@ -79,7 +81,7 @@ def receive_until(socket, kind: str) -> tuple[dict, list[dict]]:
 
 
 def test_a_spoken_answer_from_captions_to_the_next_question(
-    client: TestClient, auth_headers: dict, transcriber: FakeTranscriber
+    client: TestClient, auth_headers: dict, transcriber: FakeTranscriber, db: Session
 ) -> None:
     interview = start(client, auth_headers, max_topics=2)
     with connect(client, interview["id"]) as socket:
@@ -111,9 +113,11 @@ def test_a_spoken_answer_from_captions_to_the_next_question(
         ]
         assert reply["interview"]["current_question"]["position"] == 2
 
-    # Saved like any other answer.
+    # Saved like any other answer. Read back from the database, and compared as objects:
+    # PostgreSQL may write the same instant in another time zone.
+    db.expunge_all()
     saved = client.get(f"{API}/interviews/{interview['id']}", headers=auth_headers).json()
-    assert saved == reply["interview"]
+    assert InterviewRead.model_validate(saved) == InterviewRead.model_validate(reply["interview"])
 
 
 @pytest.mark.parametrize("mode", ["realistic", "timed"])
