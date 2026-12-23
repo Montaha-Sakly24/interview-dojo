@@ -121,6 +121,11 @@ def get_interview_engine() -> InterviewEngine:
     from dojo.core.database import SessionLocal
     from dojo.modules.question_bank.retriever import BankRetriever
 
+    if get_settings().ai_backend == "offline":
+        from dojo.ai.offline import OfflineInterviewAgents
+
+        retriever = BankRetriever(SessionLocal, get_embedder(), lambda topic: topic)
+        return InterviewEngine(OfflineInterviewAgents(), PostgresSaver(_pool), retriever)
     retriever = BankRetriever(SessionLocal, get_embedder(), translate_to_english)
     return InterviewEngine(LLMInterviewAgents(), PostgresSaver(_pool), retriever)
 
