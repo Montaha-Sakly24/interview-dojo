@@ -75,7 +75,6 @@ def run_case(
 ) -> CaseResult:
     result = CaseResult(case)
     ctx = context_for(case)
-    evaluation = None
     for _ in range(runs):
         start = clock()
         try:
@@ -86,14 +85,18 @@ def run_case(
         result.latencies.append(round(clock() - start, 2))
         result.overalls.append(evaluation.scores.overall)
         result.flagged.append(evaluation.needs_follow_up)
-    # The Coach is judged once per case, on the last evaluation: its checks are
-    # about form (language, length, placeholders), not about score stability.
-    if coach and evaluation is not None:
+        if not coach:
+            continue
+        # Every run, not once per case: its failures are occasional (it writes at a higher
+        # temperature), so one sample per case can miss them.
+        start = clock()
         try:
             feedback = agents.coach(ctx, case.question, case.answer, evaluation)
-            result.coach_issues = check_feedback(feedback, case.language)
+            result.coach_runs.append(check_feedback(feedback, case.language))
         except Exception as exc:
+            result.coach_runs.append(None)
             result.errors.append(f"coach: {exc}")
+        result.coach_latencies.append(round(clock() - start, 2))
     return result
 
 
@@ -127,7 +130,7 @@ def run_eval(
                 "runs": r.overalls,
                 "in_range": r.in_range,
                 "follow_up": r.triggers_follow_up,
-                "coach_issues": r.coach_issues,
+                "coach_runs": r.coach_runs,
                 "errors": r.errors,
             }
             for r in results

@@ -14,7 +14,9 @@ class CaseResult:
     overalls: list[float] = field(default_factory=list)  # one per run
     flagged: list[bool] = field(default_factory=list)  # Evaluator's needs_follow_up
     latencies: list[float] = field(default_factory=list)  # seconds
-    coach_issues: list[str] | None = None  # None: the Coach was not run
+    # One entry per Coach call: its problems, [] if it passed, None if the call failed.
+    coach_runs: list[list[str] | None] = field(default_factory=list)
+    coach_latencies: list[float] = field(default_factory=list)  # seconds, failures included
     errors: list[str] = field(default_factory=list)
 
     @property
@@ -96,11 +98,26 @@ def stability(results: list[CaseResult]) -> float | None:
     return round(mean(repeated), 3) if repeated else None
 
 
+def coach_completion(results: list[CaseResult]) -> float | None:
+    """Share of Coach calls that returned feedback at all.
+
+    Kept apart from the pass rate, with a stricter gate: a clumsy tip is a detail, a call
+    that loops and then fails is not. One failure in eight would pass the other gate.
+    """
+    calls = [run for r in results for run in r.coach_runs]
+    return round(sum(run is not None for run in calls) / len(calls), 3) if calls else None
+
+
 def coach_pass_rate(results: list[CaseResult]) -> float | None:
-    coached = [r for r in results if r.coach_issues is not None]
-    if not coached:
-        return None
-    return round(sum(not r.coach_issues for r in coached) / len(coached), 3)
+    """Share of Coach calls whose feedback passes every check; a failed call doesn't."""
+    calls = [run for r in results for run in r.coach_runs]
+    return round(sum(run == [] for run in calls) / len(calls), 3) if calls else None
+
+
+def coach_latency(results: list[CaseResult]) -> dict[str, float] | None:
+    """The maximum matters most here: a looping model shows up as one very long call."""
+    values = [t for r in results for t in r.coach_latencies]
+    return {"p50": round(median(values), 2), "max": max(values)} if values else None
 
 
 def latency(results: list[CaseResult]) -> dict[str, float]:
@@ -119,6 +136,7 @@ QUALITY_GATES: dict[str, tuple[str, float]] = {
     "in_range_rate": (">=", 0.7),
     "follow_up_agreement": (">=", 0.75),
     "stability": ("<=", 0.25),
+    "coach_completion": (">=", 0.95),
     "coach_pass_rate": (">=", 0.8),
 }
 
@@ -133,8 +151,10 @@ def summarize(results: list[CaseResult]) -> dict[str, object]:
         "follow_up_agreement": follow_up_agreement(results),
         "injection_resistance": injection_resistance(results),
         "stability": stability(results),
+        "coach_completion": coach_completion(results),
         "coach_pass_rate": coach_pass_rate(results),
         "latency_seconds": latency(results),
+        "coach_latency_seconds": coach_latency(results),
     }
     gates = {}
     for name, (op, limit) in QUALITY_GATES.items():

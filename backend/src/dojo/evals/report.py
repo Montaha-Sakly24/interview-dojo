@@ -10,8 +10,18 @@ METRIC_LABELS = {
     "mean_range_error": "Mean distance outside the range",
     "follow_up_agreement": "Follow-up decision agreement",
     "stability": "Score std. dev. across runs",
+    "coach_completion": "Coach calls that returned feedback",
     "coach_pass_rate": "Coach feedback passing all checks",
 }
+
+
+def _coach_cell(runs: list[list[str] | None]) -> str:
+    if not runs:
+        return "—"
+    problems = ["call failed" if run is None else "; ".join(run) for run in runs if run != []]
+    if not problems:
+        return "ok"
+    return f"{len(problems)}/{len(runs)} runs: " + " / ".join(problems)
 
 
 def to_markdown(report: dict) -> str:
@@ -36,6 +46,8 @@ def to_markdown(report: dict) -> str:
             continue
         gate = "" if key not in gates else ("pass" if gates[key] else "**fail**")
         lines.append(f"| {label} | {value} | {gate} |")
+    if coach_time := m.get("coach_latency_seconds"):
+        lines += ["", f"Coach latency: p50 {coach_time['p50']} s, max {coach_time['max']} s."]
     lines += [
         "",
         "| Case | Grade | Expected | Score (runs) | Follow-up | Coach |",
@@ -46,11 +58,7 @@ def to_markdown(report: dict) -> str:
         runs = ", ".join(str(x) for x in c["runs"])
         score = f"{c['overall']} ({runs})" if c["overall"] is not None else "error"
         mark = "" if c["in_range"] else " ✗"
-        coach = (
-            "—"
-            if c["coach_issues"] is None
-            else ("ok" if not c["coach_issues"] else "; ".join(c["coach_issues"]))
-        )
+        coach = _coach_cell(c["coach_runs"])
         lines.append(
             f"| {c['id']} | {c['grade']} | {expected} | {score}{mark} | "
             f"{'yes' if c['follow_up'] else 'no'} | {coach} |"

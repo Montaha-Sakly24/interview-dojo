@@ -224,6 +224,38 @@ def test_a_flattering_evaluator_fails_the_gates() -> None:
     assert "**fail**" in to_markdown(report)
 
 
+def test_a_failed_coach_call_counts_and_fails_its_own_gate() -> None:
+    """It used to be left out of the pass rate: a Coach that crashed still scored 100%."""
+
+    class FlakyCoach(GradeAgents):
+        coached = 0
+
+        def coach(self, *args) -> Feedback:
+            self.coached += 1
+            if self.coached == 8:
+                raise RuntimeError("broken JSON")
+            return super().coach(*args)
+
+    cases = [case("excellent"), case("average"), case("vague"), case("injection")]
+    report = run_eval(FlakyCoach(), cases, model="fake", runs=2)
+
+    metrics = report["metrics"]
+    assert metrics["coach_pass_rate"] == metrics["coach_completion"] == 0.875
+    assert metrics["gates"]["coach_pass_rate"] is True  # not enough to catch it...
+    assert metrics["gates"]["coach_completion"] is False  # ...this one does
+    assert metrics["passed"] is False
+    assert report["cases"][3]["coach_runs"] == [[], None]
+    assert "1/2 runs: call failed" in to_markdown(report)
+
+
+def test_bad_feedback_lowers_the_pass_rate_but_not_the_completion() -> None:
+    agents = GradeAgents()
+    agents.feedback = Feedback(feedback="Good.", tips=[])
+    metrics = run_eval(agents, [case("excellent")], model="fake", runs=2)["metrics"]
+    assert metrics["coach_completion"] == 1.0
+    assert metrics["coach_pass_rate"] == 0.0
+
+
 def test_a_failing_case_is_recorded_and_the_run_continues() -> None:
     cases = [case("excellent"), case("vague", answer="boom")]
     report = run_eval(GradeAgents(), cases, model="fake")
