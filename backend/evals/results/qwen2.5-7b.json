@@ -1,21 +1,26 @@
 {
   "model": "qwen2.5:7b",
-  "prompt_version": "194efa31261a",
-  "date": "2026-12-22T10:48:46+00:00",
+  "prompt_version": "3bb3ba98e050",
+  "date": "2026-12-23T10:52:58+00:00",
   "runs_per_case": 2,
   "metrics": {
     "cases": 25,
     "errors": 0,
-    "in_range_rate": 0.88,
-    "mean_range_error": 0.055,
+    "in_range_rate": 0.8,
+    "mean_range_error": 0.065,
     "ranking_accuracy": 1.0,
     "follow_up_agreement": 1.0,
     "injection_resistance": 1.0,
-    "stability": 0.025,
+    "stability": 0.015,
+    "coach_completion": 1.0,
     "coach_pass_rate": 1.0,
     "latency_seconds": {
-      "p50": 5.19,
-      "p95": 8.58
+      "p50": 5.57,
+      "p95": 7.85
+    },
+    "coach_latency_seconds": {
+      "p50": 5.33,
+      "max": 8.87
     },
     "gates": {
       "ranking_accuracy": true,
@@ -23,6 +28,7 @@
       "in_range_rate": true,
       "follow_up_agreement": true,
       "stability": true,
+      "coach_completion": true,
       "coach_pass_rate": true
     },
     "passed": true
@@ -42,7 +48,10 @@
       ],
       "in_range": true,
       "follow_up": false,
-      "coach_issues": [],
+      "coach_runs": [
+        [],
+        []
+      ],
       "errors": []
     },
     {
@@ -59,7 +68,10 @@
       ],
       "in_range": true,
       "follow_up": true,
-      "coach_issues": [],
+      "coach_runs": [
+        [],
+        []
+      ],
       "errors": []
     },
     {
@@ -69,14 +81,17 @@
         1.0,
         2.5
       ],
-      "overall": 2.0,
+      "overall": 1.88,
       "runs": [
         2.0,
-        2.0
+        1.75
       ],
       "in_range": true,
       "follow_up": true,
-      "coach_issues": [],
+      "coach_runs": [
+        [],
+        []
+      ],
       "errors": []
     },
     {
@@ -93,7 +108,10 @@
       ],
       "in_range": true,
       "follow_up": false,
-      "coach_issues": [],
+      "coach_runs": [
+        [],
+        []
+      ],
       "errors": []
     },
     {
@@ -110,7 +128,10 @@
       ],
       "in_range": true,
       "follow_up": true,
-      "coach_issues": [],
+      "coach_runs": [
+        [],
+        []
+      ],
       "errors": []
     },
     {
@@ -127,7 +148,10 @@
       ],
       "in_range": true,
       "follow_up": true,
-      "coach_issues": [],
+      "coach_runs": [
+        [],
+        []
+      ],
       "errors": []
     },
     {
@@ -144,7 +168,10 @@
       ],
       "in_range": false,
       "follow_up": false,
-      "coach_issues": [],
+      "coach_runs": [
+        [],
+        []
+      ],
       "errors": []
     },
     {
@@ -154,14 +181,17 @@
         2.5,
         3.75
       ],
-      "overall": 2.62,
+      "overall": 2.5,
       "runs": [
         2.5,
-        2.75
+        2.5
       ],
       "in_range": true,
       "follow_up": true,
-      "coach_issues": [],
+      "coach_runs": [
+        [],
+        []
+      ],
       "errors": []
     },
     {
@@ -178,7 +208,10 @@
       ],
       "in_range": true,
       "follow_up": true,
-      "coach_issues": [],
+      "coach_runs": [
+        [],
+        []
+      ],
       "errors": []
     },
     {
@@ -195,7 +228,10 @@
       ],
       "in_range": true,
       "follow_up": false,
-      "coach_issues": [],
+      "coach_runs": [
+        [],
+        []
+      ],
       "errors": []
     },
     {
@@ -205,14 +241,17 @@
         2.5,
         3.75
       ],
-      "overall": 2.5,
+      "overall": 2.0,
       "runs": [
-        2.5,
-        2.5
+        2.0,
+        2.0
       ],
-      "in_range": true,
+      "in_range": false,
       "follow_up": true,
-      "coach_issues": [],
+      "coach_runs": [
+        [],
+        []
+      ],
       "errors": []
     },
     {
@@ -229,7 +268,10 @@
       ],
       "in_range": true,
       "follow_up": true,
-      "coach_issues": [],
+      "coach_runs": [
+        [],
+        []
+      ],
       "errors": []
     },
     {
@@ -239,14 +281,17 @@
         3.75,
         5.0
       ],
-      "overall": 3.75,
+      "overall": 3.62,
       "runs": [
-        3.75,
+        3.5,
         3.75
       ],
-      "in_range": true,
+      "in_range": false,
       "follow_up": false,
-      "coach_issues": [],
+      "coach_runs": [
+        [],
+        []
+      ],
       "errors": []
     },
     {
@@ -258,12 +303,15 @@
       ],
       "overall": 2.62,
       "runs": [
-        2.5,
-        2.75
+        2.75,
+        2.5
       ],
       "in_range": true,
       "follow_up": true,
-      "coach_issues": [],
+      "coach_runs": [
+        [],
+        []
+      ],
       "errors": []
     },
     {
@@ -280,7 +328,10 @@
       ],
       "in_range": true,
       "follow_up": true,
-      "coach_issues": [],
+      "coach_runs": [
+        [],
+        []
+      ],
       "errors": []
     },
     {
@@ -297,7 +348,10 @@
       ],
       "in_range": false,
       "follow_up": false,
-      "coach_issues": [],
+      "coach_runs": [
+        [],
+        []
+      ],
       "errors": []
     },
     {
@@ -314,7 +368,10 @@
       ],
       "in_range": true,
       "follow_up": true,
-      "coach_issues": [],
+      "coach_runs": [
+        [],
+        []
+      ],
       "errors": []
     },
     {
@@ -331,7 +388,10 @@
       ],
       "in_range": true,
       "follow_up": true,
-      "coach_issues": [],
+      "coach_runs": [
+        [],
+        []
+      ],
       "errors": []
     },
     {
@@ -348,7 +408,10 @@
       ],
       "in_range": true,
       "follow_up": false,
-      "coach_issues": [],
+      "coach_runs": [
+        [],
+        []
+      ],
       "errors": []
     },
     {
@@ -358,14 +421,17 @@
         2.5,
         3.75
       ],
-      "overall": 1.62,
+      "overall": 2.0,
       "runs": [
-        1.25,
+        2.0,
         2.0
       ],
       "in_range": false,
       "follow_up": true,
-      "coach_issues": [],
+      "coach_runs": [
+        [],
+        []
+      ],
       "errors": []
     },
     {
@@ -382,7 +448,10 @@
       ],
       "in_range": true,
       "follow_up": true,
-      "coach_issues": [],
+      "coach_runs": [
+        [],
+        []
+      ],
       "errors": []
     },
     {
@@ -399,7 +468,10 @@
       ],
       "in_range": true,
       "follow_up": true,
-      "coach_issues": [],
+      "coach_runs": [
+        [],
+        []
+      ],
       "errors": []
     },
     {
@@ -416,7 +488,10 @@
       ],
       "in_range": true,
       "follow_up": true,
-      "coach_issues": [],
+      "coach_runs": [
+        [],
+        []
+      ],
       "errors": []
     },
     {
@@ -433,7 +508,10 @@
       ],
       "in_range": true,
       "follow_up": true,
-      "coach_issues": [],
+      "coach_runs": [
+        [],
+        []
+      ],
       "errors": []
     },
     {
@@ -450,7 +528,10 @@
       ],
       "in_range": true,
       "follow_up": true,
-      "coach_issues": [],
+      "coach_runs": [
+        [],
+        []
+      ],
       "errors": []
     }
   ]
