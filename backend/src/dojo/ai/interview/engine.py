@@ -18,8 +18,9 @@ from psycopg_pool import ConnectionPool
 from sqlalchemy.engine import make_url
 
 from dojo.ai.interview.agents import InterviewAgents, LLMInterviewAgents
-from dojo.ai.interview.graph import build_interview_graph
+from dojo.ai.interview.graph import build_interview_graph, interview_context
 from dojo.ai.interview.references import QuestionRetriever
+from dojo.ai.interview.schemas import Evaluation
 from dojo.ai.interview.settings import InterviewSettings
 from dojo.ai.interview.state import Turn
 from dojo.core.config import get_settings
@@ -49,6 +50,7 @@ class InterviewEngine:
         checkpointer: BaseCheckpointSaver,
         retriever: QuestionRetriever | None = None,
     ) -> None:
+        self.agents = agents
         self.graph = build_interview_graph(agents, checkpointer, retriever)
 
     def start(
@@ -88,10 +90,20 @@ class InterviewEngine:
 
         for update in self.graph.stream(command, config, stream_mode="updates"):
             for node in REPORTED_NODES:
-                if node in update:
+                if update.get(node):  # None when the Coach failed
                     on_progress(node, update[node]["turns"][-1])
         snapshot = self.graph.get_state(config)
         return self._step({**snapshot.values, "__interrupt__": snapshot.interrupts})
+
+    def coach(
+        self, thread_id: str, question: str, answer: str, evaluation: dict[str, Any]
+    ) -> dict[str, Any]:
+        """The Coach's feedback on one answer, outside the graph (for the modes that hide it)."""
+        state = self.graph.get_state(self._config(thread_id)).values
+        feedback = self.agents.coach(
+            interview_context(state), question, answer, Evaluation.model_validate(evaluation)
+        )
+        return feedback.model_dump()
 
     @staticmethod
     def _config(thread_id: str) -> dict[str, Any]:

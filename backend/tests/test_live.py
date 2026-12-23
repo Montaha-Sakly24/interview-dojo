@@ -130,10 +130,7 @@ def test_feedback_does_not_leak_when_the_mode_hides_it(
         socket.send_json({"type": "answer", "position": 1, "answer": "An index."})
         reply, progress = receive_until(socket, "interview")
 
-    assert progress == [
-        {"type": "progress", "stage": "evaluate"},
-        {"type": "progress", "stage": "coach"},
-    ]
+    assert progress == [{"type": "progress", "stage": "evaluate"}]
     assert reply["interview"]["turns"][0]["feedback"] is None
 
 

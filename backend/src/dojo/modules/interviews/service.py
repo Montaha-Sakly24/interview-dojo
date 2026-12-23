@@ -214,7 +214,8 @@ class InterviewService:
                 turn.answer = data["answer"]
                 turn.answered_at = now
             turn.evaluation = data.get("evaluation")
-            turn.feedback = data.get("feedback")
+            if data.get("feedback"):  # absent when written later (see feedback.py)
+                turn.feedback = data["feedback"]
 
         if step.done:
             interview.status = InterviewStatus.COMPLETED

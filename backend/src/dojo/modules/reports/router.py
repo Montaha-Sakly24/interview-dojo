@@ -1,11 +1,13 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, BackgroundTasks, Depends, status
 
+from dojo.ai.interview.engine import InterviewEngine, get_interview_engine
 from dojo.ai.reports import ReportWriter, get_report_writer
-from dojo.core.database import DbSession
+from dojo.core.database import DbSession, SessionFactory, get_session_factory
 from dojo.modules.auth.dependencies import CurrentUser
+from dojo.modules.interviews.feedback import write_missing_feedback
 from dojo.modules.reports.schemas import Progress, ReportRead
 from dojo.modules.reports.service import ReportService
 
@@ -26,10 +28,18 @@ Writer = Annotated[ReportWriter, Depends(get_report_writer)]
     status_code=status.HTTP_201_CREATED,
 )
 def generate_report(
-    interview_id: uuid.UUID, user: CurrentUser, service: Service, writer: Writer
+    interview_id: uuid.UUID,
+    user: CurrentUser,
+    service: Service,
+    writer: Writer,
+    sessions: Annotated[SessionFactory, Depends(get_session_factory)],
+    engine: Annotated[InterviewEngine, Depends(get_interview_engine)],
+    background: BackgroundTasks,
 ) -> ReportRead:
     """Generate (or regenerate) the final report of a completed interview."""
-    return ReportRead.model_validate(service.generate(user.id, interview_id, writer))
+    report = service.generate(user.id, interview_id, writer)
+    background.add_task(write_missing_feedback, sessions, engine, interview_id)  # catch up
+    return ReportRead.model_validate(report)
 
 
 @router.get("/interviews/{interview_id}/report", response_model=ReportRead)

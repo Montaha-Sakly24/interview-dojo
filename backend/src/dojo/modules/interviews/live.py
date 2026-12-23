@@ -36,6 +36,7 @@ from dojo.ai.speech import MAX_AUDIO_SECONDS, Transcriber
 from dojo.core.database import SessionFactory
 from dojo.core.exceptions import ConflictError, DojoError, InvalidInputError, UnauthorizedError
 from dojo.modules.auth.dependencies import get_current_user
+from dojo.modules.interviews.feedback import write_missing_feedback
 from dojo.modules.interviews.schemas import AnswerSubmit, InterviewRead, TranscriptionRead
 from dojo.modules.interviews.service import InterviewService
 
@@ -67,6 +68,7 @@ class LiveInterview:
         self.user_id: uuid.UUID | None = None
         self.take: CaptionStream | None = None  # the answer being spoken, if any
         self.captions: asyncio.Task | None = None
+        self.background: set[asyncio.Task] = set()  # hidden feedback being written
         self._sending = asyncio.Lock()
 
     async def run(self) -> None:
@@ -88,6 +90,7 @@ class LiveInterview:
             await self._stop_captions()
             if warm_up:
                 warm_up.cancel()
+            await asyncio.gather(*self.background)  # finish writing, even if the client left
 
     # --- connection ----------------------------------------------------------
 
@@ -223,6 +226,11 @@ class LiveInterview:
             raise InvalidInputError("Send a position and an answer.") from exc
         interview = await run_in_threadpool(self._submit, answer)
         await self._send("interview", interview=interview.model_dump(mode="json"))
+        task = asyncio.create_task(
+            run_in_threadpool(write_missing_feedback, self.sessions, self.engine, self.interview_id)
+        )
+        self.background.add(task)
+        task.add_done_callback(self.background.discard)
 
     def _submit(self, answer: AnswerSubmit) -> InterviewRead:
         """Runs in a worker thread. If the client leaves meanwhile, the answer is still saved."""
