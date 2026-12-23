@@ -50,10 +50,10 @@ Note: faster-whisper 1.2 passes an argument that PyAV 14+ removed, so PyAV is pi
 
 ```
 recruiter reads the question (speechSynthesis, awaited)
-  → recording starts by itself
+  → recording starts by itself, with live captions
   → stops after 2.5 s of silence (or "I'm done answering", or the time limit)
-  → Whisper transcript shown, sent after 8 s unless you Edit or Record again
-  → Evaluator + Coach (+ follow-up) → the recruiter reads the feedback and the next question
+  → Whisper transcript shown, sent after 4 s (8 s without captions) unless you Edit or Record again
+  → Evaluator + Coach → the recruiter reads the feedback, while the next question is prepared
 ```
 
 Design choices:
@@ -61,7 +61,45 @@ Design choices:
 - **A drawn recruiter, not a fake human.** An SVG avatar with speaking, listening and thinking states. Nobody should think a person is on the call, and a drawing avoids the uncanny valley.
 - **The camera is only a mirror.** The video stays in the browser: only the audio track of each answer is sent, to be transcribed, and it is not stored. "Record myself" saves the whole call (video and audio) as a local download, `my-interview.webm`, to rewatch.
 - **Silence detection in the browser.** An `AnalyserNode` measures the volume every 50 ms. Recording ends once the candidate has spoken for 0.5 s in total (voiced time adds up, because speech dips between syllables), followed by 2.5 s of quiet. It runs on a timer, not `requestAnimationFrame`, which stops when the tab is in the background.
-- **A short review, not none.** Whisper mishears names and terms, so the transcript waits 8 s before it is sent, and Edit stops the countdown. "Record again" replaces the answer (`?replace=true`), including its delivery measures.
+- **A short review, not none.** Whisper mishears names and terms, so the transcript waits a few seconds before it is sent, and Edit stops the countdown. "Record again" replaces the answer (`?replace=true`), including its delivery measures.
+
+## The live conversation (Phase 18)
+
+The room talks to the API over a WebSocket, `/interviews/{id}/live` (protocol: [`interviews/live.py`](../backend/src/dojo/modules/interviews/live.py)).
+
+```
+Browser                                       API
+AudioWorklet: 16 kHz PCM, 100 ms chunks ──>   Whisper "base" re-reads the recent audio
+captions, corrected as you speak        <──   (one pass at a time, about one per second)
+silence, "stop"                         ──>   Whisper "small" reads the whole answer
+transcript to check                     <──
+answer                                  ──>   LangGraph, streamed node by node
+feedback, read aloud at once            <──     Evaluator → Coach
+next question                           <──     Interviewer
+```
+
+Design choices:
+
+- **Two models, two jobs.** Whisper is not a streaming model, so captions re-read a window of audio. The fast model writes them and the accurate one writes the text that is evaluated. On the test recording, the captions said "slows down **rights**" and the final transcript "slows down **writes**".
+- **A caption pass has a bounded cost.** Past 15 s, finished segments are frozen and leave the window, so minute four costs the same as second ten.
+- **Live is an enhancement, REST is the base.** The browser keeps its own recording. If the connection drops mid-answer, that recording is uploaded; if it drops while the agents work, the answer is still saved and the room picks up the result. An end-to-end test cuts the connection to prove it.
+- **Same service, same rules.** The socket calls the same `InterviewService` as the REST routes. Realistic and timed modes send the progress steps without the feedback, so nothing hidden leaks.
+- **The token goes in the first message, not the URL,** because URLs end up in access logs.
+- **Short database sessions,** one per operation: a connection open for half an hour must not hold a database connection.
+
+Measured with the real models, on a laptop (16 threads, qwen2.5:7b on the GPU), with a 12 s answer streamed at normal speed:
+
+| Step | Time |
+|---|---|
+| First caption | 2.5 s after starting to speak, then about one update per second |
+| Final transcript, after the end | 3.8 s (6.4 s with the LLM loaded on the same machine) |
+| Evaluator done, after sending | 16 s |
+| Coach feedback, read aloud | 32 s |
+| Next question ready | 37 s, usually while the feedback is still being read |
+
+So the conversation is live, but the agents are not instant: a local 7B model writing the evaluation, then the feedback, is most of the wait. Streaming saves the last step only. A faster model or GPU would shorten the rest without changing the code.
+
+Not included: interrupting the recruiter by voice. The browser's echo cancellation does not reliably remove its own speech synthesis, so the recruiter could interrupt itself. "Answer now" does it with a click.
 
 ## How you spoke (delivery metrics)
 

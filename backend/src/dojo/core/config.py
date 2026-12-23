@@ -42,6 +42,8 @@ class Settings(BaseSettings):
 
     # Speech-to-text for voice interviews (faster-whisper, runs locally on CPU).
     whisper_model: str = "small"
+    # Live captions while the candidate speaks: a faster model, re-run every second.
+    whisper_live_model: str = "base"
 
     # Create LangGraph's checkpoint tables at startup (disabled in unit tests).
     setup_checkpointer_on_startup: bool = True

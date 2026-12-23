@@ -48,6 +48,7 @@ export function useVoicePreference(): [boolean, (on: boolean) => void] {
 export function useSpeech(language: Language) {
   const supported = useBrowserValue(() => "speechSynthesis" in window);
   const [speaking, setSpeaking] = useState(false);
+  const finishSpeaking = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     return () => {
@@ -70,6 +71,7 @@ export function useSpeech(language: Language) {
       return new Promise((resolve) => {
         // Some browsers never fire "end" (a voice fails to load): don't block the interview.
         const safety = setTimeout(finish, 2000 + text.length * 90);
+        finishSpeaking.current = finish;
         function finish() {
           clearTimeout(safety);
           setSpeaking(false);
@@ -83,8 +85,10 @@ export function useSpeech(language: Language) {
     [language],
   );
 
+  /** Cut the voice short: the pending speak() resolves at once. */
   const stop = useCallback(() => {
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    finishSpeaking.current?.();
     setSpeaking(false);
   }, []);
 

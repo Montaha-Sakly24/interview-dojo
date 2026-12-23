@@ -8,7 +8,7 @@ smart: the answers are simple, predictable rules, so a test can rely on them.
 - Interviewer: one question per topic; Evaluator: scores from the answer's length
   (under 12 words, or containing "vague", is weak and gets a follow-up).
 - Coach, Career Advisor, report: short texts built from the numbers.
-- Transcriber: a fixed sentence (the audio is not read).
+- Transcriber: a fixed sentence (the audio is not read); captions reveal it word by word.
 - Embeddings: a bag of words hashed into a vector.
 
 Refused when ENVIRONMENT=production (see Settings).
@@ -25,6 +25,7 @@ from dojo.ai.interview.agents import InterviewContext
 from dojo.ai.interview.references import ReferenceQuestion
 from dojo.ai.interview.schemas import Evaluation, Feedback, InterviewPlan, Question, Scores
 from dojo.ai.interview.state import Turn
+from dojo.ai.live import BYTES_PER_SECOND, CaptionSegment
 from dojo.ai.matching import MatchAdvice, Recommendation
 from dojo.ai.reports import CoachReport
 from dojo.ai.schemas import CandidateProfile, Experience, JobRequirements
@@ -162,6 +163,9 @@ class OfflineReportWriter:
 
 
 class OfflineTranscriber:
+    def load(self) -> None:
+        pass
+
     def transcribe(
         self, audio: bytes, *, language: str | None = None, context: str | None = None
     ) -> Transcription:
@@ -172,6 +176,16 @@ class OfflineTranscriber:
             duration=6.0,
             delivery=DeliveryStats(words=words, speaking_seconds=5.0, fillers={"um": 1}),
         )
+
+
+class OfflineCaptioner:
+    def load(self) -> None:
+        pass
+
+    def caption(self, pcm: bytes, *, language: str, context: str) -> list[CaptionSegment]:
+        seconds = len(pcm) / BYTES_PER_SECOND
+        words = OFFLINE_TRANSCRIPT.split()[: int(seconds * 2)]
+        return [CaptionSegment(" ".join(words), seconds)] if words else []
 
 
 class OfflineEmbedder:

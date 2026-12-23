@@ -5,6 +5,11 @@
 // a silence; the transcript is shown for a few seconds (to fix a misheard word) and
 // sent; the agents answer; repeat.
 //
+// A live connection (lib/live.ts) shows captions while you speak, and reads the Coach's
+// feedback aloud while the next question is being prepared. Without it, or if it drops
+// mid-answer, the same loop goes through the REST routes: the answer is always recorded
+// here as well, so nothing said is lost.
+//
 // Privacy: the camera is only shown to you. The video never leaves the browser
 // (the optional self-recording is a local download); only the audio of each answer
 // is sent, to be transcribed, and it is not stored.
@@ -16,18 +21,31 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { type AvatarState, RecruiterAvatar } from "@/components/recruiter-avatar";
 import { Button, ErrorBox, ScoreBadge, Spinner } from "@/components/ui";
 import { ApiError, api, json } from "@/lib/api";
+import { LiveConnection } from "@/lib/live";
 import type { Interview, Transcription, Turn, TurnDelivery } from "@/lib/types";
 import { MAX_RECORDING_SECONDS, formatSeconds, openMicrophone, useRecorder, useSpeech } from "@/lib/voice";
 
 type Phase = "setup" | "asking" | "listening" | "transcribing" | "review" | "thinking" | "done";
 
 const AUTO_SEND_SECONDS = 8;
+const LIVE_AUTO_SEND_SECONDS = 4; // the text was already on screen while speaking
 const SILENCE_MS = 2500;
+const CONNECT_WAIT_MS = 3000;
 
 const CLOSING = {
   en: "Thank you, that's the end of the interview. You can now generate your report.",
   fr: "Merci, l'entretien est terminé. Vous pouvez maintenant générer votre rapport.",
 };
+
+const CAPTION_CHARS = 180;
+
+/** The end of a long caption, cut between two words: like subtitles, not a transcript. */
+function tail(caption: string) {
+  if (caption.length <= CAPTION_CHARS) return caption;
+  return `…${caption.slice(caption.indexOf(" ", caption.length - CAPTION_CHARS))}`;
+}
+
+const isLost = (e: unknown) => e instanceof ApiError && e.status === 0;
 
 export function RoomView() {
   const { id } = useParams<{ id: string }>();
@@ -44,6 +62,8 @@ export function RoomView() {
   const [selfRecording, setSelfRecording] = useState<string | null>(null); // blob URL
   const [hasCamera, setHasCamera] = useState(false);
   const [recordingSelf, setRecordingSelf] = useState(false);
+  const [caption, setCaption] = useState("");
+  const [spokenFeedback, setSpokenFeedback] = useState<string | null>(null);
 
   const speech = useSpeech(interview?.language ?? "en");
   const recorder = useRecorder();
@@ -52,6 +72,9 @@ export function RoomView() {
   const selfRecorder = useRef<MediaRecorder | null>(null);
   const selfChunks = useRef<Blob[]>([]);
   const limit = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const connection = useRef<LiveConnection | null>(null);
+  const connecting = useRef<Promise<void> | null>(null);
+  const streamed = useRef(false); // the current answer is going through the connection
   const live = useRef(true); // false once the user leaves the room
 
   useEffect(() => {
@@ -67,6 +90,7 @@ export function RoomView() {
       live.current = false;
       if (limit.current) clearTimeout(limit.current);
       if (selfRecorder.current?.state === "recording") selfRecorder.current.stop();
+      connection.current?.close();
       stream.current?.getTracks().forEach((t) => t.stop());
       window.speechSynthesis?.cancel();
     };
@@ -80,7 +104,33 @@ export function RoomView() {
     setRecordingSelf(false);
   }, []);
 
+  /** Open the live connection, if there is none. Never fails: the room works without it. */
+  const connect = useCallback((): Promise<void> => {
+    const microphone = stream.current;
+    if (connection.current?.isOpen || !microphone) return Promise.resolve();
+    connecting.current ??= LiveConnection.open(id, microphone)
+      .then((opened) => {
+        if (live.current) connection.current = opened;
+        else opened.close();
+      })
+      .catch(() => {}) // no live captions this time
+      .finally(() => {
+        connecting.current = null;
+      });
+    return connecting.current;
+  }, [id]);
+
   // --- the loop ---------------------------------------------------------
+
+  const upload = useCallback(
+    (blob: Blob) => {
+      const form = new FormData();
+      form.append("audio", blob, blob.type.includes("mp4") ? "answer.mp4" : "answer.webm");
+      // replace=true: a new take of this answer replaces the previous one.
+      return api<Transcription>(`/interviews/${id}/transcribe?replace=true`, { method: "POST", body: form });
+    },
+    [id],
+  );
 
   const finishListening = useCallback(async () => {
     if (limit.current) clearTimeout(limit.current);
@@ -92,20 +142,21 @@ export function RoomView() {
     }
     setPhase("transcribing");
     try {
-      const form = new FormData();
-      form.append("audio", blob, blob.type.includes("mp4") ? "answer.mp4" : "answer.webm");
-      // replace=true: a new take of this answer replaces the previous one.
-      const result = await api<Transcription>(`/interviews/${id}/transcribe?replace=true`, { method: "POST", body: form });
+      const result =
+        streamed.current && connection.current
+          ? await connection.current.finishAnswer().catch((e) => (isLost(e) ? upload(blob) : Promise.reject(e)))
+          : await upload(blob);
+      if (!live.current) return;
       setDraft(result.text);
       setDelivery(result.delivery);
-      setCountdown(AUTO_SEND_SECONDS);
+      setCountdown(streamed.current ? LIVE_AUTO_SEND_SECONDS : AUTO_SEND_SECONDS);
       setEditing(false);
     } catch (e) {
       setDraft("");
       setError((e as Error).message);
     }
     setPhase("review");
-  }, [id, recorder]);
+  }, [recorder, upload]);
 
   const listen = useCallback(
     async (timeLimit: number | null) => {
@@ -113,23 +164,32 @@ export function RoomView() {
       setError(null);
       setDraft("");
       setDelivery(null);
+      setCaption("");
       setPhase("listening");
+      streamed.current = connection.current?.isOpen ?? false;
+      if (streamed.current) connection.current?.startAnswer(setCaption);
+      else connect(); // for the next answer
       await recorder.start({ stream: stream.current, onSilence: finishListening, silenceMs: SILENCE_MS });
       const seconds = Math.min(timeLimit ?? MAX_RECORDING_SECONDS, MAX_RECORDING_SECONDS);
       limit.current = setTimeout(finishListening, seconds * 1000);
     },
-    [finishListening, recorder],
+    [connect, finishListening, recorder],
   );
 
   const ask = useCallback(
     async (current: Interview, feedback?: string) => {
       const question = current.current_question;
       if (!question) return;
+      setSpokenFeedback(null);
       setPhase("asking");
+      // Connect while the question is read. The voice may end first (no voice installed,
+      // "Answer now"): wait a little, or this answer would have no captions.
+      const connected = Promise.race([connect(), new Promise((resolve) => setTimeout(resolve, CONNECT_WAIT_MS))]);
       await speech.speak(feedback ? `${feedback} ${question.question}` : question.question);
+      await connected;
       await listen(current.answer_time_limit);
     },
-    [listen, speech],
+    [connect, listen, speech],
   );
 
   const send = useCallback(async () => {
@@ -139,9 +199,30 @@ export function RoomView() {
     setPhase("thinking");
     setError(null);
     try {
-      const next = await api<Interview>(`/interviews/${id}/answers`, json({ position: question.position, answer: text }));
+      // Live: the feedback is read aloud as soon as it is written.
+      let speaking: Promise<void> | null = null;
+      const onFeedback = (feedback: string) => {
+        if (!live.current) return;
+        setSpokenFeedback(feedback);
+        speaking = speech.speak(feedback);
+      };
+      const post = () => api<Interview>(`/interviews/${id}/answers`, json({ position: question.position, answer: text }));
+      const next = connection.current?.isOpen
+        ? await connection.current.answer(question.position, text, onFeedback).catch(async (e) => {
+            if (!isLost(e)) throw e;
+            // The server may have received the answer before the connection dropped.
+            return post().catch(async (retry) => {
+              const saved = await api<Interview>(`/interviews/${id}`);
+              if (saved.turns.find((t) => t.position === question.position)?.answer) return saved;
+              throw retry;
+            });
+          })
+        : await post();
       if (!live.current) return;
       setInterview(next);
+      await speaking;
+      if (!live.current) return;
+      setSpokenFeedback(null);
       setDraft("");
       if (next.status !== "in_progress") {
         setPhase("done");
@@ -150,7 +231,7 @@ export function RoomView() {
         return;
       }
       const answered = next.turns.find((t) => t.position === question.position);
-      const feedback = next.mode === "practice" ? answered?.feedback?.feedback : undefined;
+      const feedback = next.mode === "practice" && !speaking ? answered?.feedback?.feedback : undefined;
       await ask(next, feedback);
     } catch (e) {
       setError((e as Error).message);
@@ -223,7 +304,7 @@ export function RoomView() {
   const answered = interview.turns.filter((t) => t.answer !== null);
   const last: Turn | undefined = answered.at(-1);
   const avatarState: AvatarState =
-    phase === "asking" || (phase === "done" && speech.speaking)
+    phase === "asking" || spokenFeedback || (phase === "done" && speech.speaking)
       ? "speaking"
       : phase === "listening"
         ? "listening"
@@ -284,8 +365,17 @@ export function RoomView() {
         <div className="mt-3 min-h-16 rounded-xl bg-black/40 px-4 py-3 text-center" aria-live="polite">
           {phase === "done" ? (
             <p className="text-white">{CLOSING[interview.language]}</p>
+          ) : spokenFeedback ? (
+            <p className="text-white">{spokenFeedback}</p>
           ) : question && phase !== "setup" ? (
-            <p className="text-lg text-white">{question.question}</p>
+            <>
+              <p className="text-lg text-white">{question.question}</p>
+              {phase === "listening" && caption && (
+                <p className="mt-2 text-emerald-200" aria-label="Live captions" aria-live="off">
+                  {tail(caption)}
+                </p>
+              )}
+            </>
           ) : (
             <p className="text-slate-400">The recruiter will greet you with the first question.</p>
           )}
@@ -310,7 +400,14 @@ export function RoomView() {
           </div>
         )}
 
-        {phase === "asking" && <p className="text-sm text-slate-500">The recruiter is speaking… Get ready to answer.</p>}
+        {phase === "asking" && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-slate-500">The recruiter is speaking… Get ready to answer.</p>
+            <Button variant="secondary" onClick={speech.stop}>
+              Answer now
+            </Button>
+          </div>
+        )}
 
         {phase === "listening" && (
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -370,7 +467,9 @@ export function RoomView() {
         {phase === "thinking" && (
           <p className="flex items-center gap-2 text-sm text-slate-500" role="status">
             <Spinner />
-            {interview.mode === "practice"
+            {spokenFeedback
+              ? "The Coach is giving you feedback while the next question is prepared…"
+              : interview.mode === "practice"
               ? "The Evaluator is scoring your answer and the Coach is writing feedback…"
               : "The recruiter is preparing the next question…"}
           </p>

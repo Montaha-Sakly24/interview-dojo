@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from dojo.ai.delivery import DeliveryStats
-from dojo.ai.interview.engine import EngineStep, InterviewEngine
+from dojo.ai.interview.engine import EngineStep, InterviewEngine, ProgressCallback
 from dojo.ai.interview.templates import TEMPLATES
 from dojo.ai.speech import MAX_AUDIO_BYTES, Transcriber, Transcription
 from dojo.core.exceptions import (
@@ -74,7 +74,13 @@ class InterviewService:
         self.db.commit()
         return interview
 
-    def answer(self, user_id: uuid.UUID, interview_id: uuid.UUID, data: AnswerSubmit) -> Interview:
+    def answer(
+        self,
+        user_id: uuid.UUID,
+        interview_id: uuid.UUID,
+        data: AnswerSubmit,
+        on_progress: ProgressCallback | None = None,
+    ) -> Interview:
         interview = self._get(user_id, interview_id, lock=True)
         if interview.status != InterviewStatus.IN_PROGRESS:
             raise ConflictError(f"This interview is {interview.status}.")
@@ -84,7 +90,7 @@ class InterviewService:
             raise ConflictError("This question was already answered. Reload the interview.")
 
         try:
-            step = self.engine.answer(str(interview.id), data.answer)
+            step = self.engine.answer(str(interview.id), data.answer, on_progress)
         except Exception:
             self.db.rollback()  # release the row lock; the candidate can retry
             raise
