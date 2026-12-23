@@ -10,6 +10,8 @@ import { DIFFICULTY_LABELS, LANGUAGE_LABELS, MODE_LABELS, TYPE_LABELS } from "@/
 import { CRITERIA, type Interview, type Transcription, type Turn } from "@/lib/types";
 import { MAX_RECORDING_SECONDS, formatSeconds, useRecorder, useSpeech, useVoicePreference } from "@/lib/voice";
 
+const MAX_FEEDBACK_CHECKS = 30; // every 4 s: two minutes
+
 export function InterviewView() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -36,6 +38,23 @@ export function InterviewView() {
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [interview?.turns.length, pendingAnswer]);
+
+  // Modes without live feedback: the Coach may still be writing the last ones when the
+  // interview ends. Look again until they are all there (a few times: it can fail).
+  const [feedbackChecks, setFeedbackChecks] = useState(0);
+  const feedbackPending =
+    interview?.status === "completed" &&
+    feedbackChecks < MAX_FEEDBACK_CHECKS &&
+    interview.turns.some((t) => t.evaluation && !t.feedback);
+  useEffect(() => {
+    if (!feedbackPending) return;
+    const timer = setTimeout(async () => {
+      const latest = await api<Interview>(`/interviews/${id}`).catch(() => null);
+      if (latest) setInterview(latest);
+      setFeedbackChecks((n) => n + 1);
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, [feedbackPending, feedbackChecks, id]);
 
   // Voice mode: read each new question aloud (after the feedback, in practice mode).
   useEffect(() => {
@@ -180,6 +199,7 @@ export function InterviewView() {
           <TurnBlock
             key={turn.position}
             turn={turn}
+            feedbackPending={feedbackPending}
             // current_question is a copy of the last turn in the JSON: compare positions, not objects.
             pendingAnswer={turn.position === current?.position ? pendingAnswer : null}
             liveFeedback={liveFeedback}
@@ -314,11 +334,13 @@ function TurnBlock({
   turn,
   pendingAnswer,
   liveFeedback,
+  feedbackPending,
   onSpeak,
 }: {
   turn: Turn;
   pendingAnswer: string | null;
   liveFeedback: boolean;
+  feedbackPending: boolean;
   onSpeak?: () => void;
 }) {
   const answer = turn.answer ?? pendingAnswer;
@@ -386,6 +408,11 @@ function TurnBlock({
             ))}
           </div>
           {turn.feedback && <p className="mt-3 text-slate-700">{turn.feedback.feedback}</p>}
+          {!turn.feedback && feedbackPending && (
+            <p className="mt-3 flex items-center gap-2 text-slate-500" role="status">
+              <Spinner /> The Coach is writing feedback on this answer…
+            </p>
+          )}
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <NoteList title="Strengths" items={turn.evaluation.strengths} tone="text-emerald-700" />
             <NoteList title="To improve" items={turn.evaluation.weaknesses} tone="text-rose-700" />
