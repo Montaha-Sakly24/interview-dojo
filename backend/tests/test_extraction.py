@@ -95,3 +95,35 @@ def test_a_prefix_that_names_a_skill_is_kept() -> None:
         "FastAPI",
         "Go",
     ]
+
+
+def test_the_model_must_write_every_field_but_saved_profiles_stay_readable() -> None:
+    """Optional fields were skipped: a CV sometimes came back without any experience."""
+    from dojo.ai.schemas import CandidateProfile, JobRequirements
+
+    for schema in (CandidateProfile.model_json_schema(), JobRequirements.model_json_schema()):
+        for part in (schema, *schema.get("$defs", {}).values()):
+            assert part["required"] == list(part["properties"])
+
+    old = CandidateProfile.model_validate({"headline": "Dev", "seniority": "mid", "skills": []})
+    assert old.experiences == []
+
+
+def test_projects_join_the_experiences_once() -> None:
+    from dojo.ai.schemas import CandidateProfile
+
+    def item(title: str) -> dict:
+        return {"title": title, "organization": None, "summary": "Did it."}
+
+    profile = CandidateProfile.model_validate(
+        {
+            "headline": "Student",
+            "seniority": "intern",
+            "skills": ["Python"],
+            "experiences": [item("Web intern"), item("FAQ chatbot")],
+            "projects": [item("faq chatbot"), item("Library app")],
+        }
+    )
+    assert [e.title for e in profile.experiences] == ["Web intern", "FAQ chatbot", "Library app"]
+    assert "projects" not in profile.model_dump()  # an extraction detail, never stored
+    assert CandidateProfile.model_validate(profile.model_dump()) == profile

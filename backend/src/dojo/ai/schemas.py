@@ -8,11 +8,26 @@ Small local models don't always follow instructions, so validators clean up
 the most common mistakes deterministically instead of trusting the model.
 """
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 Seniority = Literal["intern", "junior", "mid", "senior", "lead"]
+
+
+def _require_every_field(schema: dict[str, Any]) -> None:
+    schema["required"] = list(schema["properties"])
+
+
+class Extracted(BaseModel):
+    """Base of what the model extracts from a document: it must write every field.
+
+    A field with a default is optional in a JSON schema, so the model may skip it: it
+    sometimes left out every experience of a CV. Required, it has to look, and says null
+    or [] when there is nothing. Python keeps the defaults, so saved profiles stay readable.
+    """
+
+    model_config = ConfigDict(json_schema_extra=_require_every_field)
 
 
 # "Strong PostgreSQL skills: indexing, …" names a skill; "Backend: Python, …" a category.
@@ -82,7 +97,7 @@ def _split_outside_parentheses(text: str) -> list[str]:
     return parts
 
 
-class Experience(BaseModel):
+class Experience(Extracted):
     title: str = Field(description="Role or project name, e.g. 'Backend Developer Intern'")
     organization: str | None = Field(
         default=None, description="Company or school name only, if stated"
@@ -90,13 +105,13 @@ class Experience(BaseModel):
     summary: str = Field(description="One sentence on what the candidate did")
 
 
-class Education(BaseModel):
+class Education(Extracted):
     degree: str = Field(description="Degree or diploma name")
     institution: str | None = Field(default=None, description="School or university")
     year: str | None = Field(default=None, description="Graduation year or date range")
 
 
-class CandidateProfile(BaseModel):
+class CandidateProfile(Extracted):
     full_name: str | None = Field(
         default=None, description="The candidate's name, usually the first line of the CV"
     )
@@ -111,7 +126,14 @@ class CandidateProfile(BaseModel):
         default_factory=list, description="One interpersonal skill per item"
     )
     experiences: list[Experience] = Field(
-        default_factory=list, description="Jobs, internships and projects, most relevant first"
+        default_factory=list, description="Jobs and internships, most relevant first"
+    )
+    # Asked for apart, then merged into experiences: with one list for both, the model
+    # stopped after the jobs, whatever the prompt said, and a student's CV lost its projects.
+    projects: list[Experience] = Field(
+        default_factory=list,
+        exclude=True,
+        description="Personal, school and open-source projects, one item each",
     )
     education: list[Education] = Field(default_factory=list)
     languages: list[str] = Field(
@@ -123,8 +145,15 @@ class CandidateProfile(BaseModel):
     def _flatten(cls, values: list[str]) -> list[str]:
         return split_skill_list(values)
 
+    @model_validator(mode="after")
+    def _projects_are_experiences(self) -> "CandidateProfile":
+        known = {e.title.casefold() for e in self.experiences}
+        self.experiences += [p for p in self.projects if p.title.casefold() not in known]
+        self.projects = []
+        return self
 
-class JobRequirements(BaseModel):
+
+class JobRequirements(Extracted):
     role: str = Field(description="Normalized job title in English, e.g. 'AI Engineer Intern'")
     seniority: Seniority = Field(description="Seniority level the offer targets")
     required_skills: list[str] = Field(

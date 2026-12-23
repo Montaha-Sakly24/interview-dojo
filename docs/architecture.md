@@ -103,6 +103,12 @@ An interview is configured by `InterviewSettings` (`ai/interview/settings.py`): 
 
 The settings are stored in their own columns (not a JSON blob) so the history can later be filtered by type or difficulty. They also live in the graph state; checkpoints saved before settings existed load with the defaults.
 
+## Document analysis
+
+A CV or an offer becomes structured data (`ai/schemas.py`), through a JSON schema that Ollama enforces while generating.
+
+**Lesson learned: optional means skipped.** Fields with a default are optional in a JSON schema, and the model used that freedom: the same CV came back sometimes with every experience, sometimes with none, which lowered the skill match (51 instead of 64 on the demo CV). Every field is now required in the schema, and the model writes `null` or `[]` when there is nothing. School and personal projects are asked for in their own field, then merged into the experiences in code: two attempts to ask for them in words changed nothing. On 5 CVs analyzed twice, incomplete results went from 3 in 10 to 0 in 10.
+
 ## Skill matching
 
 `POST /matches` compares an analyzed CV with an analyzed job offer. It works like the reports: **the numbers come from code, the words from the LLM.**
