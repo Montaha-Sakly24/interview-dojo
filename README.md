@@ -243,3 +243,7 @@ The tests replace the LLM with fake agents, so they're fast, deterministic and n
 - [x] **Phase 16:** video interview room (animated AI recruiter, camera self-view kept local, hands-free loop with silence detection, delivery metrics from Whisper word timestamps, optional local self-recording)
 - [x] **Phase 17:** end-to-end tests with Playwright (offline AI mode for deterministic runs, a real recording as the microphone, CI job with traces on failure)
 - [x] **Phase 18:** live conversation in the video room over a WebSocket ([docs/voice.md](docs/voice.md#the-live-conversation-phase-18)): captions while you speak, the feedback read aloud while the next question is prepared, automatic fallback to the REST routes
+
+## License
+
+[MIT](LICENSE) © 2026 Montaha Sakly
