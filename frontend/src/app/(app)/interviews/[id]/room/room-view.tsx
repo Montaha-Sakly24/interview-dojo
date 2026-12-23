@@ -30,6 +30,7 @@ type Phase = "setup" | "asking" | "listening" | "transcribing" | "review" | "thi
 const AUTO_SEND_SECONDS = 8;
 const LIVE_AUTO_SEND_SECONDS = 4; // the text was already on screen while speaking
 const SILENCE_MS = 2500;
+const CONNECT_WAIT_MS = 3000;
 
 const CLOSING = {
   en: "Thank you, that's the end of the interview. You can now generate your report.",
@@ -72,7 +73,7 @@ export function RoomView() {
   const selfChunks = useRef<Blob[]>([]);
   const limit = useRef<ReturnType<typeof setTimeout> | null>(null);
   const connection = useRef<LiveConnection | null>(null);
-  const connecting = useRef(false);
+  const connecting = useRef<Promise<void> | null>(null);
   const streamed = useRef(false); // the current answer is going through the connection
   const live = useRef(true); // false once the user leaves the room
 
@@ -103,18 +104,20 @@ export function RoomView() {
     setRecordingSelf(false);
   }, []);
 
-  /** Open the live connection in the background, if there is none. */
-  const connect = useCallback(async () => {
-    if (connection.current?.isOpen || connecting.current || !stream.current) return;
-    connecting.current = true;
-    try {
-      const opened = await LiveConnection.open(id, stream.current);
-      if (live.current) connection.current = opened;
-      else opened.close();
-    } catch {
-      // No live captions this time: the room works without them.
-    }
-    connecting.current = false;
+  /** Open the live connection, if there is none. Never fails: the room works without it. */
+  const connect = useCallback((): Promise<void> => {
+    const microphone = stream.current;
+    if (connection.current?.isOpen || !microphone) return Promise.resolve();
+    connecting.current ??= LiveConnection.open(id, microphone)
+      .then((opened) => {
+        if (live.current) connection.current = opened;
+        else opened.close();
+      })
+      .catch(() => {}) // no live captions this time
+      .finally(() => {
+        connecting.current = null;
+      });
+    return connecting.current;
   }, [id]);
 
   // --- the loop ---------------------------------------------------------
@@ -179,10 +182,14 @@ export function RoomView() {
       if (!question) return;
       setSpokenFeedback(null);
       setPhase("asking");
+      // Connect while the question is read. The voice may end first (no voice installed,
+      // "Answer now"): wait a little, or this answer would have no captions.
+      const connected = Promise.race([connect(), new Promise((resolve) => setTimeout(resolve, CONNECT_WAIT_MS))]);
       await speech.speak(feedback ? `${feedback} ${question.question}` : question.question);
+      await connected;
       await listen(current.answer_time_limit);
     },
-    [listen, speech],
+    [connect, listen, speech],
   );
 
   const send = useCallback(async () => {
@@ -264,7 +271,6 @@ export function RoomView() {
       selfRecorder.current = rec;
       setRecordingSelf(true);
     }
-    connect(); // while the first question is read aloud
     await ask(interview);
   }
 

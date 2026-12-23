@@ -3,6 +3,9 @@ import { expect, startInterview, test } from "./fixtures";
 // The browser's microphone plays e2e/files/answer.wav once (see playwright.config.ts):
 // the room must hear it, stop by itself after the silence, and show the transcript.
 test("video room: hands-free answer, review, then the next question", async ({ page, account }) => {
+  // No voice (as on a bare Linux): the question ends at once, and the room must still
+  // wait for the live connection before it listens.
+  await page.addInitScript(() => Reflect.deleteProperty(window, "speechSynthesis"));
   await startInterview(page, { topics: "1", format: "Video" });
   await expect(page).toHaveURL(/\/room$/);
   await expect(page.getByRole("img", { name: "AI recruiter: Ready" })).toBeVisible();
