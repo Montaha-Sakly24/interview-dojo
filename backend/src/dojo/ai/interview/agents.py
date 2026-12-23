@@ -34,6 +34,10 @@ from dojo.core.exceptions import ServiceUnavailableError
 
 logger = logging.getLogger(__name__)
 
+# A backstop. The schema already bounds the text (see Feedback): this must stay above that
+# bound, because cutting the output here would leave invalid JSON.
+COACH_MAX_TOKENS = 600
+
 
 @dataclass
 class InterviewContext:
@@ -198,7 +202,7 @@ class LLMInterviewAgents:
     def __init__(self) -> None:
         self.interviewer = Interviewer(get_chat_model(temperature=0.7))  # varied questions
         self.evaluator = Evaluator(get_chat_model(temperature=0.0))  # consistent scoring
-        self.coach_agent = Coach(get_chat_model(temperature=0.3))
+        self.coach_agent = Coach(get_chat_model(temperature=0.3, max_tokens=COACH_MAX_TOKENS))
 
     def plan(self, ctx: InterviewContext, count: int) -> InterviewPlan:
         return self.interviewer.plan(ctx, count)
