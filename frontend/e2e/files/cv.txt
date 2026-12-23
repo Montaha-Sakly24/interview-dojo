@@ -1,0 +1,9 @@
+Sam Lee
+Backend developer
+
+EXPERIENCE
+Backend Developer - Acme (2023 - present)
+Built FastAPI services on PostgreSQL, deployed with Docker and GitHub Actions. Wrote Pytest suites.
+
+SKILLS
+Python, FastAPI, PostgreSQL, Docker, GitHub Actions, Pytest
