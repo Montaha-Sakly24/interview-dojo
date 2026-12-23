@@ -31,6 +31,9 @@ class Transcription(BaseModel):
 
 
 class Transcriber(Protocol):
+    def load(self) -> None:
+        """Load the model ahead of the first answer."""
+
     def transcribe(
         self, audio: bytes, *, language: str | None = None, context: str | None = None
     ) -> Transcription: ...
@@ -48,6 +51,9 @@ class WhisperTranscriber:
         self.model_size = model_size
         self._model = None
         self._lock = threading.Lock()
+
+    def load(self) -> None:
+        self._load()
 
     def _load(self):  # noqa: ANN202 - faster_whisper is imported lazily (slow import)
         with self._lock:

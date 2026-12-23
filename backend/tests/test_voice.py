@@ -20,6 +20,10 @@ class FakeTranscriber:
     def __init__(self, text: str = "I would add an index and check the plan with EXPLAIN.") -> None:
         self.text = text
         self.calls: list[dict] = []
+        self.loaded = False
+
+    def load(self) -> None:
+        self.loaded = True
 
     def transcribe(self, audio: bytes, *, language=None, context=None) -> Transcription:
         self.calls.append({"audio": audio, "language": language, "context": context})

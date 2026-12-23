@@ -1,13 +1,15 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, UploadFile, status
+from fastapi import APIRouter, Depends, UploadFile, WebSocket, status
 
 from dojo.ai.interview.engine import InterviewEngine, get_interview_engine
 from dojo.ai.interview.templates import TEMPLATES
+from dojo.ai.live import Captioner, get_captioner
 from dojo.ai.speech import MAX_AUDIO_BYTES, Transcriber, get_transcriber
-from dojo.core.database import DbSession
+from dojo.core.database import DbSession, SessionFactory, get_session_factory
 from dojo.modules.auth.dependencies import CurrentUser
+from dojo.modules.interviews.live import LiveInterview
 from dojo.modules.interviews.schemas import (
     AnswerSubmit,
     InterviewCreate,
@@ -74,6 +76,27 @@ def transcribe_answer(
         ),
         from_attributes=True,
     )
+
+
+@router.websocket("/{interview_id}/live")
+async def live_interview(
+    socket: WebSocket,
+    interview_id: uuid.UUID,
+    sessions: Annotated[SessionFactory, Depends(get_session_factory)],
+    engine: Annotated[InterviewEngine, Depends(get_interview_engine)],
+    transcriber: Annotated[Transcriber, Depends(get_transcriber)],
+    captioner: Annotated[Captioner, Depends(get_captioner)],
+) -> None:
+    """The spoken conversation: live captions, then the agents' replies as they come.
+    The protocol is described in live.py."""
+    await LiveInterview(
+        socket,
+        interview_id,
+        sessions=sessions,
+        engine=engine,
+        transcriber=transcriber,
+        captioner=captioner,
+    ).run()
 
 
 @router.get("", response_model=Page[InterviewSummary])
